@@ -26,6 +26,8 @@
 // Claude's private database and Claude itself built in, but no camera and no access to other websites.
 const ON_PHONE = !window.claude?.use;
 const HERE = /Android|iPhone/i.test(navigator.userAgent) ? "phone" : "device"; // it runs on a computer or tablet too
+// Safari clears what a website keeps once it goes unused for a week, unless it was opened from the home screen, which has a diary of its own
+const IN_SAFARI = ON_PHONE && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 
 const MACROS = [["protein", "Protein"], ["carbs", "Carbs"], ["fat", "Fat"]];
 const TARGETS = [["kcal", "Calories, kcal"], ["protein", "Protein, g"], ["carbs", "Carbs, g"], ["fat", "Fat, g"], ["water", "Water, ml"], ["pour", "One tap of water, ml"]];
@@ -117,7 +119,7 @@ const macroCells = (t) => MACROS.map(([k, name]) => `<div><dt>${name}</dt><dd>${
 
 const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
-  up: svg('<path d="M5 15l7-7 7 7"/>'), cross: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  grip: svg('<path d="M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01"/>'), cross: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
   left: svg('<path d="M14.5 5l-7 7 7 7"/>'), right: svg('<path d="M9.5 5l7 7-7 7"/>'), down: svg('<path d="M5 9l7 7 7-7"/>'),
   camera: svg('<path d="M4 8h3.5l1.5-3h6l1.5 3H20v11H4z"/><circle cx="12" cy="13" r="3.4"/>'),
@@ -334,6 +336,7 @@ function helloHtml() {
   <path d="M116 93h44v4h-44zM190 93h14v4h-14zM116 104h36v4h-36zM190 104h14v4h-14zM116 115h50v4h-50zM190 115h14v4h-14zM116 126h30v4h-30zM190 126h14v4h-14zM116 137h88v7h-88zM116 151h56v4h-56z"/></g></g>
   <g fill="none" stroke="#ff8a2a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M74 50V24h26M220 24h26v26M246 140v26h-26M100 166H74v-26"/></g></svg>
   <h2>Save your first food</h2><p>${ways.replace(/^./, (c) => c.toUpperCase())}. It stays in your list, ready to log whenever you eat it.</p>
+  ${IN_SAFARI ? `<p id="hello-home"><b>On an iPhone, do this first:</b> tap Share, then Add to Home Screen, and open it from there. Safari can clear a website you haven't opened for a week.</p>` : ""}
   <button class="pri" data-do="newFood" id="hello-new">New food</button>
   <button class="txt" data-do="restore" id="hello-restore">I have a backup to restore</button></section>`;
 }
@@ -363,7 +366,7 @@ function diaryHtml() {
     return `<section class="meal"><h2>${esc(name)}${list.length ? `<b>${show(total(list).kcal)}</b>` : ""}</h2>${list.length ? `<small>${macroText(total(list))}</small>` : ""}
       <ul>${[...groups].map(([key, items]) => (items[0].group ? group(key, items) : row(items[0]))).join("")}</ul>
       ${gone ? "" : `<div class="acts"><button class="sec" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}">${ICON.plus}Log food</button>${list.length > 1 && groups.size > 1 ? `<button class="txt" id="keep-${esc(id)}" data-do="keepSlot" data-slot="${esc(id)}">Save as a meal</button>` : ""}</div>`}</section>`;
-  }).join("") + (first ? "" : `<p class="miss"><button class="txt" data-do="editSlots" id="d-slots">Add or rename categories</button></p>`) + nudgeHtml();
+  }).join("") + nudgeHtml();
 }
 // The same as Map.groupBy, for phones that don't have it yet
 function grouped(list) { const m = new Map(); for (const e of list) { const k = e.group || e.id; m.set(k, [...(m.get(k) || []), e]); } return m; }
@@ -379,7 +382,7 @@ function listHtml(typed, adding) {
   if (!S.foods) return `<p class="note" role="status">${S.broken ? esc(S.broken) : "Opening your foods…"}</p>`;
   const q = typed.trim(), pre = adding ? "a" : "l", foodsOnly = flow?.from === "meal";
   const row = (f) => {
-    const about = f.items ? [pathName(f.folder), plural(f.items.length, "food")] : [f.brand, f.shop, servingText(f)];
+    const about = f.items ? [pathName(f.folder), plural(f.items.length, "food")] : [f.brand, f.shop, servingText(f), cameFrom(f)];
     return `<li${adding ? ' class="food"' : ""}><button class="row" id="${pre}-${esc(f.id)}" data-do="${f.items ? "meal" : "food"}" data-id="${esc(f.id)}"><span>${esc(f.name)}<small>${esc(about.filter(Boolean).join(" · "))}</small>${!f.items && triedOf(S.tried, f)?.again === "no" ? `<small class="no">${AGAIN[0][1]}</small>` : ""}</span><b>${show(f.items ? total(f.items).kcal : f.kcal)}</b></button>
       ${adding ? `<button class="plus" id="q-${esc(f.id)}" data-do="quick" data-id="${esc(f.id)}" aria-label="${foodsOnly ? "Add" : "Log"} 1 ${esc(f.name)}">${ICON.plus}</button>` : ""}</li>`;
   };
@@ -428,6 +431,7 @@ function dataHtml() {
     ${ON_PHONE ? `<p><b>Last backup: ${last}</b></p>` : ""}
     <div class="acts"><button class="sec" data-do="backup" id="d-backup">Save a backup</button><button class="sec" data-do="restore" id="d-restore">Restore a backup</button></div>
     ${S.files ? `<p style="padding-top:14px">For a spreadsheet or Power BI:</p><div class="acts" id="exports"><button class="sec" data-do="csvDiary">Diary</button><button class="sec" data-do="csvFoods">Foods</button><button class="sec" data-do="csvMeals">Meals</button></div>` : ""}
+    ${IN_SAFARI ? `<p style="padding-top:14px" id="d-home">Safari can clear a website you haven't opened for a week. To keep your diary safe: save a backup, tap Share, then Add to Home Screen, and restore the backup there.</p>` : ""}
     ${S.install ? `<p style="padding-top:14px">Put it on your home screen, and it opens like any other app.</p><div class="acts"><button class="sec" data-do="install" id="d-install">Install</button></div>` : ""}`;
 }
 function aiHtml() {
@@ -448,7 +452,10 @@ function sheet(title, body, foot = "", back = null) {
   goBack = back;
   $("toast").hidden = true; // the last screen's message would cover this one's buttons
   $("sh-b").scrollTop = 0;
-  if (!$("sheet").open) $("sheet").showModal();
+  if (!$("sheet").open) {
+    $("sheet").showModal();
+    $("sh-t").focus({ preventScroll: true }); // on the title: Safari would draw a box around the cross instead
+  }
 }
 function closeSheet() {
   $("sheet").close();
@@ -527,7 +534,7 @@ function openAmount(food, options) {
   ];
   const chosen = unit !== "serving" ? unit : weighed ? "g" : own || "serving", first = unit === "serving" && weighed ? amount * food.grams : amount;
   screen({ food, done, remove, edited, foodId, meal, reopen: () => openAmount(food, options) });
-  sheet(food.name, `${fresh ? `<p class="flag">Saved to your foods. If you ate some, log it here.</p>` : ""}${food.brand || food.shop ? `<p>${esc([food.brand, food.shop].filter(Boolean).join(" · "))}</p>` : ""}${meal ? "" : triedFlag({ ...food, id: foodId })}
+  sheet(food.name, `${fresh ? `<p class="flag">Saved to your foods. If you ate some, log it here.</p>` : ""}${food.brand || food.shop || cameFrom(food) ? `<p>${esc([food.brand, food.shop, cameFrom(food)].filter(Boolean).join(" · "))}</p>` : ""}${meal ? "" : triedFlag({ ...food, id: foodId })}
     <p class="live"><b id="n-kcal"></b>kcal</p><dl class="mini" id="n-rest"></dl>
     <div class="step"><button data-do="less" aria-label="Less">${ICON.minus}</button><input id="amt" inputmode="decimal" autocomplete="off" value="${round(first, 2)}" aria-label="How much"><button data-do="more" aria-label="More">${ICON.plus}</button></div>
     ${units.length === 1 ? `<input type="radio" name="unit" value="${units[0][0]}" checked hidden><p class="lab" style="text-align:center">${esc(units[0][1])}</p>`
@@ -660,7 +667,7 @@ function makeMeal(draft) {
   openMeal();
 }
 
-/* The lists of names you can change: eating categories, and the reasons in Tried. Rename, add, move up or remove, and nothing
+/* The lists of names you can change: eating categories, and the reasons in Tried. Rename, add, drag or remove, and nothing
    changes until Save. A name keeps its id, and a removed one is only marked as gone, so what already uses it stays as it was. */
 const LISTS = {
   slots: { title: "Eating categories", first: SLOTS, hint: "Protein snack", add: "Add a category", note: "A new name also shows on past days. Removing a category keeps everything you've logged in it." },
@@ -670,11 +677,46 @@ const namesFor = (kind, saved) => { const list = ownNames(saved, LISTS[kind].fir
 function openNames(kind, names, back = null) {
   screen({ names, kind });
   const live = names.filter((s) => !s.gone), { title, hint, add, note } = LISTS[kind];
-  sheet(title, `<ul class="names">${live.map((s, n) => { const i = names.indexOf(s), name = esc(s.name || "this one"); return `<li><input class="box" data-name-at="${i}" id="e-name-${i}" value="${esc(s.name)}" maxlength="30" autocomplete="off" aria-label="Name" placeholder="${hint}">
-      ${n ? `<button data-do="nameUp" data-i="${i}" aria-label="Move ${name} up">${ICON.up}</button>` : "<span></span>"}${live.length > 1 ? `<button data-do="nameDrop" data-i="${i}" aria-label="Remove ${name}">${ICON.cross}</button>` : ""}</li>`; }).join("")}</ul>
+  sheet(title, `<ul class="names">${live.map((s) => { const i = names.indexOf(s), name = esc(s.name || "this one"); return `<li>${live.length > 1 ? `<button class="grip" data-i="${i}" id="e-grip-${i}" aria-label="Move ${name}: drag it, or use the arrow keys">${ICON.grip}</button>` : "<span></span>"}<input class="box" data-name-at="${i}" id="e-name-${i}" value="${esc(s.name)}" maxlength="30" autocomplete="off" aria-label="Name" placeholder="${hint}">
+      ${live.length > 1 ? `<button data-do="nameDrop" data-i="${i}" aria-label="Remove ${name}">${ICON.cross}</button>` : ""}</li>`; }).join("")}</ul>
     <button class="sec" data-do="addName" id="s-add" style="margin-top:10px">${ICON.plus}${add}</button>
     <p style="padding-top:14px"><small>${note}</small></p>
     <p class="err" id="s-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveNames">Save</button>`, back);
+}
+
+// Puts one name in another place among the ones that show. Removed ones stay where they are in the list
+function moveName(i, to) {
+  const { kind, names } = flow, spots = names.flatMap((s, n) => (s.gone ? [] : [n])), live = spots.map((n) => names[n]), at = spots.indexOf(i);
+  to = Math.max(0, Math.min(live.length - 1, to));
+  if (to === at) return;
+  const [one] = live.splice(at, 1), top = $("sh-b").scrollTop;
+  live.splice(to, 0, one);
+  spots.forEach((n, k) => { names[n] = live[k]; });
+  openNames(kind, names, goBack);
+  $("sh-b").scrollTop = top;
+  $(`e-grip-${spots[to]}`).focus({ preventScroll: true });
+}
+/* Dragging by the dots. The row follows the finger and the others make room. Letting go puts it there. */
+function dragName(grip, e) {
+  const li = grip.closest("li"), rows = [...li.parentNode.children], from = rows.indexOf(li), tall = li.offsetHeight, view = $("sh-b"), scrolled = view.scrollTop, start = e.clientY;
+  let y = start, to = from, frame;
+  const follow = () => {
+    const { top, bottom } = view.getBoundingClientRect();
+    if (y < top + 40) view.scrollTop -= 6; else if (y > bottom - 40) view.scrollTop += 6; // a long list moves along
+    const by = Math.max(-from * tall, Math.min((rows.length - 1 - from) * tall, y - start + view.scrollTop - scrolled));
+    to = from + Math.round(by / tall);
+    rows.forEach((row, n) => { row.style.transform = `translateY(${row === li ? by : n > from && n <= to ? -tall : n < from && n >= to ? tall : 0}px)`; });
+    frame = requestAnimationFrame(follow);
+  };
+  const stop = new AbortController(), listen = (name, run) => grip.addEventListener(name, run, { signal: stop.signal });
+  const end = (keep) => { stop.abort(); cancelAnimationFrame(frame); li.classList.remove("held"); rows.forEach((row) => { row.style.transform = ""; }); if (keep && li.isConnected) moveName(Number(grip.dataset.i), to); };
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  li.classList.add("held");
+  listen("pointermove", (m) => { y = m.clientY; });
+  listen("pointerup", () => end(true));
+  listen("pointercancel", () => end(false));
+  follow();
 }
 
 // A folder's name and what it sits inside. saved(id) runs after it's saved.
@@ -1203,11 +1245,6 @@ const act = {
   editSlots: () => openNames("slots", structuredClone(S.slots)),
   editReasons() { const t = readTried(), back = goBack; openNames("reasons", structuredClone(S.reasons), () => openTried(t, back)); }, // comes back to the note as you left it
   addName() { const { kind, names } = flow; names.push({ id: newId(), name: "", fresh: true }); openNames(kind, names, goBack); $(`e-name-${names.length - 1}`).focus(); },
-  nameUp(el) {
-    const { kind, names } = flow, i = Number(el.dataset.i), above = names.findLastIndex((s, at) => at < i && !s.gone);
-    [names[above], names[i]] = [names[i], names[above]];
-    openNames(kind, names, goBack);
-  },
   nameDrop(el) {
     const { kind, names } = flow, s = names[Number(el.dataset.i)];
     if (s.fresh) names.splice(names.indexOf(s), 1); else { s.gone = true; s.name = S[kind].find((x) => x.id === s.id).name; }
@@ -1499,7 +1536,13 @@ document.addEventListener("change", ({ target: t }) => {
   }
   if (t.id.startsWith("g-")) saveTargets();
 });
+document.addEventListener("pointerdown", (e) => { const grip = e.isPrimary && !e.button && e.target.closest(".grip"); if (grip) dragName(grip, e); });
 document.addEventListener("keydown", (e) => {
+  if (e.target.matches?.(".grip") && /^Arrow(Up|Down)$/.test(e.key)) {
+    const live = flow.names.filter((s) => !s.gone), i = Number(e.target.dataset.i);
+    e.preventDefault();
+    return moveName(i, live.indexOf(flow.names[i]) + (e.key === "ArrowUp" ? -1 : 1));
+  }
   if (e.key !== "Enter" || e.target.tagName !== "INPUT" || e.isComposing || /checkbox|radio|file/.test(e.target.type)) return;
   e.preventDefault(); // or the same key press would also press whichever button gets the focus next
   if (e.target.type === "search") e.target.blur(); // hides the phone keyboard so the results can be seen
@@ -1545,6 +1588,15 @@ function keepOnPhone() {
   serviceWorker.addEventListener("controllerchange", () => { if (running) toast("There's a new version of the app.", "Open it", () => location.reload()); running = true; });
   serviceWorker.register("sw.js").then((worker) => document.addEventListener("visibilitychange", () => { if (!document.hidden) worker.update().catch(() => {}); })).catch(() => {});
 }
+/* An iPhone's keyboard slides over the page. This tells the styles how much still shows, so a sheet's button stays above it.
+   Android makes the page itself shorter (interactive-widget in index.html), so nothing is hidden there and this does nothing. */
+function aboveKeyboard() {
+  const seen = visualViewport, { classList, style } = document.documentElement, typing = seen.scale < 1.05 && innerHeight - seen.height > 120;
+  classList.toggle("typing", typing);
+  if (typing) { style.setProperty("--shown", `${seen.height}px`); style.setProperty("--from", `${seen.offsetTop}px`); }
+}
+if (window.visualViewport) for (const moved of ["resize", "scroll"]) visualViewport.addEventListener(moved, aboveKeyboard);
+document.addEventListener("touchstart", () => {}, { passive: true }); // without this, Safari doesn't show a button being pressed
 addEventListener("beforeinstallprompt", (e) => { S.install = e; draw(); });
 addEventListener("appinstalled", () => { S.install = null; draw(); });
 

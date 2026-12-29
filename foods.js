@@ -392,6 +392,13 @@ function basicFood([id, name, serving, grams, ...per100]) {
   return food;
 }
 
+// Whose numbers these are, when they aren't the owner's: shown small under the food. An everyday food stops being USDA's once its numbers are changed
+function cameFrom(food) {
+  if (/^https?:\/\/([a-z]+\.)?openfoodfacts\.org\//.test(food.source || "")) return "Open Food Facts";
+  const row = String(food.id).startsWith("usda-") && BASICS.find(([id]) => "usda-" + id === food.id), was = row && basicFood(row);
+  return was && ["serving", "grams", ...NUTRIENTS].every((k) => (was[k] ?? null) === (food[k] ?? null)) ? "USDA" : "";
+}
+
 // Text cells that a spreadsheet would run as a formula get a leading apostrophe
 const csvCell = (v) => {
   let s = v == null ? "" : String(v);

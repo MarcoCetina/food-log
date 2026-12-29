@@ -99,7 +99,7 @@ There is one way of working: change it, look at it, publish it. No dev or previe
   after the first change (Windows: `start index.html`); after that they only refresh. It keeps its own diary, apart from the
   phone's. Run only the logic test while they're still trying things.
 - **Publish:** only when the owner says "publish". Run the logic test, commit, bring in the newest `main` and push to `main`.
-  GitHub then runs all four tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
+  GitHub then runs all five tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
   for that run (`gh run watch`, or the Actions page) before saying it's live. If it fails, the phone keeps the version it
   has: fix it and push again. Never force-push.
 - **Undo:** when the owner says "undo", `git revert` the last published change and publish that.
@@ -112,13 +112,18 @@ python3 -m http.server 8000        only for what a file can't do (offline use, t
 node tests/logic_test.js           numbers, pasted text, barcodes, backups, share codes, my-data.js
 node tests/template_test.js        the blank copy: complete, working, and with nothing of the owner's
 python3 tests/phone_test.py        the whole app on a phone, without AI, with each AI, and offline
+python3 tests/screens_test.py      iPhone Safari, and a folding phone closed, open and on its side
 python3 tests/inside_claude_test.py  the copy that runs inside Claude
 ```
 
 The owner's computer has Windows: use `python` there instead of `python3`, and Git Bash for the `.sh` files.
-The browser tests need `pip install playwright pillow` and `playwright install chromium`. They use stand-ins, so they
+The browser tests need `pip install playwright pillow` and `playwright install chromium webkit`. They use stand-ins, so they
 cost nothing and need no connection. Pictures of the screens land in `tests/shots/`: look at the ones you changed. Every
-change comes with a check for it, and all four must pass.
+change comes with a check for it, and all five must pass.
+
+**Phones it must work on:** iPhone (Safari), Samsung Galaxy Fold closed (about 360 px wide) and open (about 752), in Chrome and Samsung
+Internet. Safari has no barcode reader, doesn't shorten the page for its keyboard (`aboveKeyboard()` in `app.js`), and may clear a
+website's data after a week unless it's opened from the home screen. Style a control yourself instead of leaving it to the browser.
 
 ## Publishing
 

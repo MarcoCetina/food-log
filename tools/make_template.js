@@ -28,6 +28,8 @@ function ownerWords(d) {
   const all = [...["foods", "folders", "meals", "tried"].flatMap((k) => (d[k] || []).map((o) => o.id)), ...[...(d.foods || []), ...(d.tried || [])].flatMap((o) => [o.brand, o.shop, o.note]), ...[...(d.folders || []), ...(d.meals || [])].map((o) => o.name)];
   return [...new Set(all.filter((w) => w && w.length > 3))];
 }
+// Whether a text holds one of those as whole words: a brand called Ham isn't in "Graham"
+const holds = (text, word) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(text);
 function makeTemplate(target, repo = "OWNER/PROJECT") {
   if (fs.existsSync(target) && fs.readdirSync(target).length) throw new Error(`${target} already has something in it. Choose a new folder.`);
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => f && fs.existsSync(path.join(root, f)));
@@ -41,14 +43,16 @@ function makeTemplate(target, repo = "OWNER/PROJECT") {
     let text = f === "my-data.js" ? blank(read(f)) : read(f);
     if (here) text = text.replaceAll(here, repo);
     fs.writeFileSync(to, text);
-    for (const w of [...words, ...(here ? [here.split("/")[0]] : [])]) if (text.toLowerCase().includes(w.toLowerCase())) left.push(`${f}: ${w}`);
+    for (const w of words) if (holds(text, w)) left.push(`${f}: ${w}`);
+    const account = here.split("/")[0]; // inside other words too, such as a web address
+    if (account && text.toLowerCase().includes(account.toLowerCase())) left.push(`${f}: ${account}`);
   }
   const empty = data(fs.readFileSync(path.join(target, "my-data.js"), "utf8"));
   if (Object.values(empty).some((v) => Object.keys(v).length)) left.push("my-data.js isn't empty");
   if (left.length) throw new Error("Something of the owner's is still in the copy. Move it to my-data.js, or use an invented example:\n  " + left.join("\n  "));
   return files.length;
 }
-module.exports = { makeTemplate, blank, ownerWords };
+module.exports = { makeTemplate, blank, ownerWords, holds };
 if (require.main === module) {
   const [target, repo] = process.argv.slice(2);
   if (!target) { console.error("Say where: node tools/make_template.js ../food-log-blank"); process.exit(1); }

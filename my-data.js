@@ -5,7 +5,8 @@
      - what you change in the app stays until its line here changes again: the latest change wins
      - what you delete in the app stays deleted
    Never change an id once it's published: it's how the phone recognises a line. Small letters, numbers and dashes.
-   IF THE PROJECT IS PUBLIC, SO IS THIS FILE. Put in only what its owner is happy for anyone to read. */
+   IF THE PROJECT IS PUBLIC, SO IS THIS FILE. Put in only what its owner is happy for anyone to read.
+   Its owner said yes on 2026-12-30 to foods, supplements, meals, notes in Tried, targets and categories. Never the diary or weight. */
 const MY_DATA = {
   /* One food per line. Numbers are for ONE serving, exactly as on the label, never rounded. Leave out what the label doesn't say.
        needed   id, name, serving, kcal. Each flavour is its own food
@@ -38,6 +39,30 @@ const MY_DATA = {
     { id: "farrahs-low-carb-ultra-keto-wrap", name: "Low Carb Ultra Keto Wrap", brand: "Farrah's", serving: "1 wrap", grams: 37, kcal: 76, protein: 4.7, carbs: 1.4, fat: 2.9, fibre: 13.2, sugar: 0.1, satfat: 1.4, sodium: 195, source: "https://www.woolworths.co.nz/shop/product-details/56006/farrah-s-low-carb-wraps-ultra-keto" },
     { id: "woolworths-hoki-chilli-lime", name: "Hoki Fillets, Chilli and Lime", brand: "Woolworths", shop: "Woolworths", serving: "100 g", grams: 100, kcal: 93, protein: 17.3, carbs: 2.9, fat: 1.3, sugar: 1.3, satfat: 1, sodium: 244, source: "https://www.woolworths.co.nz/shop/productdetails?stockcode=353181" },
     { id: "better-keto-store-protein-crisps-plain", name: "Protein Crisps, Plain", brand: "Better Keto Store", serving: "20 g", grams: 20, kcal: 76, protein: 17.54, carbs: 0, fat: 0.62, satfat: 0.18, sodium: 254.2, source: "https://ketostore.nz/products/protein-crisps-zero-carb" },
+    { id: "nutricost-dextrose-unflavoured", name: "Dextrose, Unflavoured", brand: "Nutricost", serving: "1 scoop", grams: 20, kcal: 70, protein: 0, carbs: 18, fat: 0, sugar: 18, source: "https://www.vitacost.com/products/nutricost-dextrose-unflavored-2-lb-907-g-145283" },
+    { id: "sb-magic-salt-original", name: "Magic Salt, Original", brand: "S&B", serving: "100 g", grams: 100, opens: "0.7 g", kcal: 177, protein: 5.1, carbs: 30.2, fat: 4, sodium: 20984, source: "https://www.sbfoods.co.jp/products/detail/18636.html" },
+    { id: "sweetleaf-sweet-drops-chocolate", name: "Sweet Drops, Chocolate", brand: "SweetLeaf", serving: "5 drops", opens: "2 servings", kcal: 0, protein: 0, carbs: 0, fat: 0, source: "https://www.vitacost.com/products/sweetleaf-stevia-sweet-drops-chocolate-2-fl-oz-60-ml-8717" },
+    { id: "coca-cola-zero-sugar-can", name: "Zero Sugar, Can", brand: "Coca-Cola", serving: "1 can", grams: 330, liquid: true, kcal: 0.95, protein: 0.066, carbs: 0.099, fat: 0, sugar: 0, sodium: 13.53, source: "https://www.coca-cola.com/nz/en/brands/coca-cola/products" },
+    { id: "forty-thieves-almond-butter-smooth", name: "Almond Butter, Smooth", brand: "Forty Thieves", serving: "100 g", grams: 100, opens: "24 g", kcal: 598, protein: 21, carbs: 10.1, fat: 52.5, fibre: 10.9, sugar: 4.9, satfat: 4.1, sodium: 3, source: "https://www.fortythieves.co.nz/product/almond-butter-smooth-235g/" },
+    { id: "dymatize-iso100-gourmet-vanilla", name: "ISO100 Hydrolysed, Gourmet Vanilla", brand: "Dymatize", serving: "1 scoop", grams: 30, kcal: 110, protein: 25, carbs: 2, fat: 1, fibre: 0, sugar: 1, satfat: 0, sodium: 120, source: "https://dymatize.com/products/iso100-gourmet-vanilla" },
+    { id: "dymatize-iso100-dunkin-cappuccino", name: "ISO100 Hydrolysed, Dunkin' Cappuccino", brand: "Dymatize", serving: "1 scoop", grams: 31, kcal: 120, protein: 25, carbs: 2, fat: 1, fibre: 0, sugar: 1, satfat: 0, sodium: 120, source: "https://dymatize.com/products/iso100-dunkin-cappuccino" },
+    { id: "musashi-plant-protein-vanilla", name: "Plant Protein, Vanilla", brand: "Musashi", serving: "32 g", grams: 32, kcal: 128, protein: 22.9, carbs: 3, fat: 2.2, fibre: 1.1, sugar: 0.1, satfat: 0.6, sodium: 317, source: "https://www.health2000.co.nz/products/plant-protein-vanilla-900g" },
+    { id: "quest-peanut-butter-cups", name: "Peanut Butter Cups", brand: "Quest", serving: "2 cups", grams: 42, kcal: 200, protein: 11, carbs: 13, fat: 15, fibre: 4, satfat: 10, sodium: 125, source: "https://www.questnutrition.com/products/peanut-butter-cups" },
+    { id: "powerade-zero-sugar-berry-ice", name: "Zero Sugar, Berry Ice", brand: "Powerade", serving: "1 bottle", grams: 750, liquid: true, kcal: 11, protein: 0, carbs: 0.8, fat: 0, sugar: 0, sodium: 383, source: "https://www.newworld.co.nz/shop/product/5008929_ea_000nw" },
+    { id: "pams-cooked-peeled-prawns", name: "Cooked & Peeled Prawns", brand: "Pams", serving: "100 g", grams: 100, kcal: 75.5, protein: 16.5, carbs: 0, fat: 1, sugar: 0, satfat: 0.1, sodium: 441, source: "https://www.pams.co.nz/product-finder/5029412" },
+    { id: "california-gold-nutrition-omega-3-fish-oil", name: "Omega-3 Fish Oil", brand: "California Gold Nutrition", serving: "1 softgel", kcal: 10, protein: 0, carbs: 0, fat: 1, source: "https://www.iherb.com/pr/62118" },
+    { id: "california-gold-nutrition-collagenup", name: "CollagenUP, Unflavoured", brand: "California Gold Nutrition", serving: "1 scoop", grams: 5.16, kcal: 20, protein: 4, sodium: 20, source: "https://supp.co/products/california-gold-nutrition-collagenup-unflavored-898220010332.md" },
+    { id: "thorne-creatine", name: "Creatine", brand: "Thorne", serving: "1 scoop", grams: 5, kcal: 0, source: "https://www.thorne.com/products/dp/creatine" },
+    { id: "betaine-anhydrous", name: "Betaine Anhydrous", serving: "3 g", grams: 3, kcal: 2, protein: 0, carbs: 0, fat: 0 },
+    { id: "california-gold-nutrition-nmn", name: "NMN", brand: "California Gold Nutrition", serving: "150 mg", kcal: 0, protein: 0, carbs: 0, fat: 0 },
+    { id: "psycho-pharma-beta-ecdysterone", name: "Beta-Ecdysterone", brand: "Psycho Pharma", serving: "1 capsule", kcal: 0, protein: 0, carbs: 0, fat: 0 },
+    { id: "goli-creatine-gummies-zero-sugar", name: "Creatine Gummies, Zero Sugar", brand: "Goli", serving: "3 gummies", kcal: 15, carbs: 6, fibre: 5, sugar: 0, sodium: 30, source: "https://www.vitacost.com/products/goli-nutrition-creatine-monohydrate-gummies-60-gummies-149625" },
+    { id: "gat-nitraflex-hydration-blue-raspberry", name: "Nitraflex Hydration, Blue Raspberry Blast", brand: "GAT Sport", serving: "1 scoop", grams: 6, kcal: 0, carbs: 1, sugar: 0, sodium: 500, source: "https://gatsport.com/products/nitraflex-hydration" },
+    { id: "muscletech-peak-atp", name: "Peak ATP", brand: "MuscleTech", serving: "1 capsule", kcal: 0, protein: 0, carbs: 0, fat: 0 },
+    { id: "ehplabs-oxygreens-strawberry-margarita", name: "OxyGreens, Strawberry Margarita", brand: "EHPlabs", serving: "1 scoop", grams: 8.2, opens: "5 g", kcal: 25, carbs: 5, fibre: 2, sugar: 1, sodium: 20, source: "https://www.gnc.com/herbs-green-green-blends/559648.html" },
+    { id: "gat-nitraflex-pre-workout-grape", name: "Nitraflex Pre-Workout, Grape", brand: "GAT Sport", serving: "1 scoop", grams: 10.3, opens: "0.4 servings", kcal: 5, protein: 0, carbs: 0.9, fat: 0, sodium: 105 },
+    { id: "redmond-re-lyte-lemon-lime", name: "Re-Lyte Hydration, Lemon Lime", brand: "Redmond", serving: "1 scoop", kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 810, source: "https://redmond.life/products/re-lyte-hydration" },
+    { id: "doctors-best-l-citrulline-powder", name: "L-Citrulline Powder", brand: "Doctor's Best", serving: "1 scoop", grams: 3, opens: "12 g", kcal: 0, source: "https://doctorsbest.com/products/doctor-s-best-l-citrulline-powder-7-oz-200-g-69214" },
   ],
 
   // Folders for meals: { id, name, parent }. parent is another folder's id, or left out
@@ -49,13 +74,22 @@ const MY_DATA = {
 
   // Products tried: { id, name, brand, shop, barcode, food, again, why, note, at }. again is "no", "maybe" or "yes". why holds ids of
   // reasons with spaces between: "flavour bloated gassy other". food is a food's id. at is the day: "2026-12-30"
-  tried: [],
+  tried: [
+    { id: "musashi-whey-isolate-chocolate", name: "Whey Isolate, Chocolate", brand: "Musashi", food: "musashi-whey-isolate-chocolate", again: "no", why: "bloated", note: "Felt weird", at: "2026-12-30" },
+  ],
 
   // Daily targets: { kcal, protein, carbs, fat, water, pour }. pour is one tap of water, in ml
-  targets: {},
+  targets: { kcal: 1705, protein: 165, carbs: 115, fat: 65 },
 
   // Eating categories and the reasons in Tried, in order: { id, name }. Empty means the usual ones (SLOTS in store.js, REASONS in
   // foods.js). Keep the ids of the usual ones, such as breakfast, so past days stay where they were
-  slots: [],
+  slots: [
+    { id: "breakfast", name: "Breakfast" },
+    { id: "lunch", name: "Lunch" },
+    { id: "snacks", name: "Protein snack" },
+    { id: "pre-workout", name: "Pre-workout" },
+    { id: "post-workout", name: "Post-workout" },
+    { id: "dinner", name: "Dinner" },
+  ],
   reasons: [],
 };

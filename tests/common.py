@@ -37,10 +37,17 @@ def my_data(ctx, *foods, **rest):
 @contextmanager
 def chrome():
     """A browser with a pretend camera. Set CHROME to use a particular one."""
+    with browsers() as (browser, _):
+        yield browser
+
+
+@contextmanager
+def browsers():
+    """Chrome, and a way to start Safari's engine: open it only when it's needed."""
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or shutil.which("google-chrome"),
                                     args=["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
-        yield browser
+        yield browser, p.webkit.launch
         browser.close()
 
 
@@ -48,7 +55,7 @@ def listen(page):
     """Collects anything the page reports as an error. Network failures are left out: some tests cause them on purpose."""
     page.set_default_timeout(5000)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "ERR_" not in m.text and errors.append(m.text))
+    page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "ERR_" not in m.text and "interactive-widget" not in m.text and errors.append(m.text))
 
 
 def finish():

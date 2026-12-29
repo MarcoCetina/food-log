@@ -46,8 +46,8 @@ check("daily value column ignored", "| Nutrient | Amount | % Daily Value |\n|---
   { name: "Granola bar", serving: "1 bar (40 g)", grams: 40, kcal: 190, fat: 7, carbs: 29, protein: 3, sodium: 197 });
 check("two foods side by side", "| Nutrient | Latte | Flat white |\n|---|---|---|\n| Calories | 190 | 120 |\n| Protein | 13 | 8 |\n| Carbs | 18 | 10 |\n| Fat | 7 | 6 |", [{ name: "Latte", kcal: 190, protein: 13 }, { name: "Flat white", kcal: 120, fat: 6 }]);
 check("two energy rows", "| Nutrient | Amount |\n|---|---|\n| Energy | 870 kJ |\n| Energy | 208 kcal |\n| Protein | 20 g |", { kcal: 208, protein: 20 });
-check("CSV after a sentence", 'Here is your table:\nname,brand,serving,grams,kcal,protein,carbs,fat\n"Soup, pumpkin",Pams,1 cup,250,145,3.1,22,4.8\nCrackers,,5 crackers,20,88,1.9,14.6,2.4',
-  [{ name: "Soup, pumpkin", brand: "Pams", grams: 250, kcal: 145 }, { name: "Crackers", kcal: 88, fat: 2.4 }]);
+check("CSV after a sentence", 'Here is your table:\nname,brand,serving,grams,kcal,protein,carbs,fat\n"Soup, pumpkin",Acme,1 cup,250,145,3.1,22,4.8\nCrackers,,5 crackers,20,88,1.9,14.6,2.4',
+  [{ name: "Soup, pumpkin", brand: "Acme", grams: 250, kcal: 145 }, { name: "Crackers", kcal: 88, fat: 2.4 }]);
 check("tab separated from a spreadsheet", "Name\tServing\tkJ\tProtein\tCarbs\tFat\nPie\t1 pie\t1950\t16\t42\t26", { name: "Pie", serving: "1 pie", kcal: 466, protein: 16 });
 check("app's own CSV comes back in", toCsv([["name", "brand", "serving", "grams", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium"], ["Rice", "", "1 bowl", 150, 195, 4, 43, 0.4, null, null, null, 2]]), { name: "Rice", grams: 150, kcal: 195, sodium: 2 });
 

@@ -25,12 +25,14 @@ jobs:
         run: node tests/logic_test.js
       - name: The blank copy, to share or start a new project from
         run: node tests/template_test.js
-      - name: Get a browser
+      - name: Get the browsers
         run: |
           pip install playwright pillow
-          playwright install --with-deps chromium
+          playwright install --with-deps chromium webkit
       - name: The app on a phone
         run: python tests/phone_test.py
+      - name: iPhone Safari, and a folding phone closed and open
+        run: python tests/screens_test.py
       - name: The copy inside Claude
         run: python tests/inside_claude_test.py
       - name: Keep the pictures if something failed
