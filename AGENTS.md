@@ -16,16 +16,16 @@ with one or two plain sentences about what's different.
    in `my-data.js`, and nowhere else. While the project is public, ask before putting anything but foods there. No server, account, sync, analytics or new outside service unless the owner asks.
 4. **Never damage saved data.** Phones hold years of diary. New fields are optional, old records must still open, and past
    days are never rewritten. See "Changing what is kept" in `store.js`.
-5. **Eating a food and making one are separate jobs, and the words say which.** "+ Add", and the plus in "Lunch +", mean "I ate this".
-   "Create food" and "+ Create" only save a food to the list. Never "log" on the screen, and never both jobs in one button.
-   A plus only ever means add. Something that opens has the down arrow, which turns when it's open.
+5. **Eating a food and making one are separate jobs, and the words say which.** "Log", and the plus in "Lunch +", mean "I ate this".
+   "Create" only saves a food or a meal to the list. "Add" is for putting a food into a meal. Never both jobs in one button.
+   A plus never means open. Something that opens has the down arrow, which turns when it's open. Settings has no main button.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
    uses it when the owner taps Use.
 9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
    amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200.
-10. **Folders for meals are optional** and can sit inside each other. + Add opens at the folder that was open last.
+10. **Folders for meals are optional** and can sit inside each other. + Log opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
 12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, to one decimal, for the
     eye. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.

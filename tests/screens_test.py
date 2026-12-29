@@ -33,7 +33,7 @@ with browsers() as (chrome, safari):
         out, poor = {}, {}
         def look(screen):
             pause(); pg.screenshot(path=str(SHOTS / f"s-{name}-{screen}.png")); out.update({screen: pg.evaluate(OUT)} if pg.evaluate(OUT) else {}); wrong = pg.evaluate(MEASURE); poor.update({screen: wrong} if wrong else {})
-        look("diary"); pg.click("#t-add"); look("log")
+        look("diary"); first = pg.locator("#t-diary").bounding_box(); ok(f"{name}: the button says Log", pg.inner_text("#t-add") == "Log"); pg.click("#t-add"); look("log")
         ok(f"{name}: a sheet opens on its title, with no box around the cross", pg.evaluate("document.activeElement.id") == "sh-t", pg.evaluate("document.activeElement.id"))
         looks[name] = pg.evaluate("(() => { const c = getComputedStyle(document.getElementById('to')); return [c.backgroundColor, c.appearance, c.borderTopWidth, c.borderRadius]; })()")
         pg.fill("#add-q", "yoghurt"); look("search"); ok(f"{name}: everyday foods say USDA", "· USDA" in pg.inner_text("#add-found .row small"), pg.inner_text("#add-found"))
@@ -44,6 +44,7 @@ with browsers() as (chrome, safari):
         pg.click("#a-go"); look("logged"); ok(f"{name}: it logs", pg.inner_text(".big b") == "210")
         pg.click("#t-foods"); look("foods"); pg.click("#t-add"); pause(); pg.click("#new-type"); look("form"); closed = pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').transform"); pg.click("summary"); look("details")
         ok(f"{name}: More details has the arrow, which turns", pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').content") == '""' and closed != pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').transform")); pg.click("#sh-x"); pg.click("#t-settings"); look("settings")
+        ok(f"{name}: no main button in Settings, and the tabs stay put", not pg.is_visible("#t-add") and pg.locator("#t-diary").bounding_box() == first)
         ok(f"{name}: home screen advice only on an iPhone", (pg.locator("#d-home").count() == 1) == name.startswith("iphone"))
         pg.click("#t-tried"); look("tried"); pg.click("#t-add"); look("note"); pg.click("#sh-x"); pg.click("#t-diary"); pause(); r = pg.locator("#diary .row").first; r.scroll_into_view_if_needed(); at = r.bounding_box(); pg.mouse.move(at["x"] + 60, at["y"] + 15); pg.mouse.down(); pause(600); pg.mouse.up(); look("choosing"); pg.click("[data-do=unpick]")
         ok(f"{name}: nothing sticks out", not out, out)
