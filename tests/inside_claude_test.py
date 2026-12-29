@@ -41,7 +41,7 @@ with chrome() as b:
     pg.evaluate("""window.__reply = {foods:[{name:"Weet-Bix",brand:"Sanitarium",serving:"2 biscuits",grams:33,kcal:117,protein:4.1,carbs:22.1,fat:0.5,fibre:3.3,sugar:0.9,satfat:0.1,sodium:89,barcode:"9400550619126",estimated:false}]}""")
     pg.click("#add-breakfast"); pause(); shot("03-add-empty")
     ok("opens on foods when there are no meals", pg.is_checked("[name=add-kind][value=food]"))
-    ok("the log list has no ways to make a food", pg.locator("#sh-b #shoot, #sh-b #new-paste").count() == 0 and "Log to" in pg.inner_text("#sh-t")); pg.click("#a-newfood"); shot("04-photo"); ok("New food says it does not log", "isn't logged" in pg.inner_text("#sh-b"))
+    ok("the log list has no ways to make a food", pg.locator("#sh-b #shoot, #sh-b #new-paste").count() == 0 and "Add to" in pg.inner_text("#sh-t")); pg.click("#a-newfood"); shot("04-photo"); ok("New food says it does not log", "diary yet" in pg.inner_text("#sh-b"))
     from PIL import Image; Image.new("RGB", (3000, 4000), (200, 180, 60)).save(LABEL)
     pg.set_input_files("#shoot", LABEL); pause(120); shot("05-reading")
     pg.wait_for_selector("#f-name")
@@ -82,7 +82,7 @@ with chrome() as b:
     ok("typed drink offers ml", pg.is_visible(".seg >> text=tablespoon (15 ml)")); n0 = len(day()["entries"]); pg.click("#a-not"); pause(); ok("Don't log it logs nothing, but keeps the food", len(day()["entries"]) == n0 and any(f["name"] == "Kombucha" and "spoon" not in f for f in lst("foods").values()) and not pg.is_visible("#sheet"))
 
     # New food from the Foods tab, with the spoon size checked by Claude and accepted or not
-    pg.click("#t-foods"); pause(); ok("the big button makes a new food here", pg.inner_text("#t-add") == "New food"); shot("38-foods"); pg.click("#t-add"); pause(150); shot("39-new"); pg.click("#new-type"); pause(150)
+    pg.click("#t-foods"); pause(); ok("the big button makes a new food here", pg.inner_text("#t-add") == "Create"); shot("38-foods"); pg.click("#t-add"); pause(150); shot("39-new"); pg.click("#new-type"); pause(150)
     pg.click("#f-ask"); ok("needs a name first", "name first" in pg.inner_text("#f-size")); [pg.fill(f"#f-{k}", v) for k, v in dict(name="MCT oil", serving="100 g", kcal="830", fat="93").items()]
     pg.evaluate("window.__reply = {grams:14,source:'https://www.example.com/mct'}"); pg.click("#f-ask"); pg.wait_for_selector("#f-use"); pg.locator("#f-size").scroll_into_view_if_needed(); shot("40-check")
     ok("answer in full words, ml and g", "1 tablespoon (15 ml) of MCT oil weighs about 14 g. 1 teaspoon (5 ml) is about 4.7 g." in pg.inner_text("#f-size") and "example.com" in pg.inner_text("#f-size"), pg.inner_text("#f-size")); ok("only a suggestion", pg.input_value("#f-spoon") == "")
@@ -91,7 +91,7 @@ with chrome() as b:
     pg.fill("#f-serving", "2 tablespoons"); pg.fill("#f-grams", "28"); ok("a serving in spoons works it out", pg.input_value("#f-spoon") == "14" and "Worked out" in pg.inner_text("#f-size") and not pg.is_visible("#f-ask")); pg.fill("#f-serving", "100 g"); pg.fill("#f-grams", ""); pg.fill("#f-spoon", "14"); n0 = len(day()["entries"])
     pg.evaluate("window.__error = {code:'rate_limited'}"); pg.click("#f-ask"); pause(500); ok("a failed check says why", "Claude limit" in pg.inner_text("#f-size"), pg.inner_text("#f-size")); pg.evaluate("window.__error = null")
     pg.click("[data-do=saveForm]"); pause(); mct = next(f for f in lst("foods").values() if f["name"] == "MCT oil"); ok("saved from Foods, nothing logged", mct["spoon"] == 14 and len(day()["entries"]) == n0 and not pg.is_visible("#sheet"), mct)
-    pg.click("#t-diary"); pause(); ok("the big button logs here", pg.inner_text("#t-add") == "Log food"); pg.click("#t-add"); pause(); pg.fill("#add-q", "mct"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.locator(".seg label", has_text="tablespoon").click(); ok("1 tablespoon of MCT oil is 14 g and 116.2 kcal", pg.inner_text("#n-size") == "1 tablespoon (14 g)" and pg.inner_text("#n-kcal") == "116.2", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal"))); ok("no saved message for a food you already had", not pg.locator("#a-not").count()); pg.click("#sh-x"); pause()
+    pg.click("#t-diary"); pause(); ok("the big button logs here", pg.get_attribute("#t-add", "aria-label") == "Add to diary"); pg.click("#t-add"); pause(); pg.fill("#add-q", "mct"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.locator(".seg label", has_text="tablespoon").click(); ok("1 tablespoon of MCT oil is 14 g and 116.2 kcal", pg.inner_text("#n-size") == "1 tablespoon (14 g)" and pg.inner_text("#n-kcal") == "116.2", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal"))); ok("no saved message for a food you already had", not pg.locator("#a-not").count()); pg.click("#sh-x"); pause()
 
     # spoons, always written in full with their weight
     pg.click("#add-breakfast"); pause(); pg.fill("#add-q", "peanut butter"); pause(150); pg.locator("#add-found .row", has_text="Peanut butter").click(); pause(150); shot("36-spoon")
@@ -147,7 +147,7 @@ with chrome() as b:
 
     # whole meal, twice, into dinner
     pg.select_option("#to", "dinner"); pg.locator("#add-found [data-do=meal]", has_text="Ideal lunch").click(); pause(); shot("18-meal-amount")
-    ok("meal starts at 1 with its total", pg.input_value("#amt") == "1" and pg.inner_text("#n-kcal") == "642", pg.inner_text("#n-kcal")); ok("button follows the picked slot", pg.inner_text("#a-go") == "Log to dinner")
+    ok("meal starts at 1 with its total", pg.input_value("#amt") == "1" and pg.inner_text("#n-kcal") == "642", pg.inner_text("#n-kcal")); ok("button follows the picked slot", pg.get_attribute("#a-go", "aria-label") == "Add to dinner")
     pg.click("[data-do=less]"); pg.click("#a-go"); pause(); half = [e for e in day()["entries"] if e.get("groupName", "").startswith("Ideal lunch")]
     ok("half a meal halves each food", len(half) == 3 and all(e["amount"] == .5 for e in half) and half[0]["slot"] == "dinner", half)
 

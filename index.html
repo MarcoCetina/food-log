@@ -15,7 +15,7 @@
 <style>
 @font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF}
 @font-face{font-family:Archivo;src:url(fonts/archivo-ext.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-2BA,U+1E00-1EFF} /* macrons and other accents */
-/* Colours: aubergine header, white page, carrot for every main action. Heavy rules come from nutrition labels.
+/* Colours: aubergine header, white page, carrot for every main action.
    light-dark(a, b) is the light and dark value of each colour. --ring marks the box you are in: carrot is too faint on white. */
 :root{color-scheme:light dark;
   --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);
@@ -88,21 +88,37 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .pour input{width:5ch;border:0;border-radius:6px;background:rgb(255 255 255/.14);color:#fff;font-size:16px;font-weight:700;text-align:center;padding:0;min-height:28px}
 .pour input::placeholder{color:#fff;opacity:1}
 
-/* Diary: one block per meal, ruled like a nutrition label */
-.meal{border-top:7px solid var(--ink);padding-bottom:22px;margin-top:20px}
+/* Diary: one block per meal, set apart by space and a bold name */
+.meal{padding-bottom:22px;margin-top:20px}
 .names{margin-inline-start:-12px}
 .names li{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;padding-bottom:8px;transition:transform .15s}.names li:has(>span:first-child){grid-template-columns:12px minmax(0,1fr) 44px}
 .names button{display:grid;place-items:center}.names .grip{color:var(--mute);cursor:grab;touch-action:none;min-height:48px}.names .grip svg{stroke-width:3.4}
 .names .held{position:relative;z-index:1;transition:none}.names .held .box{box-shadow:0 6px 18px rgb(0 0 0/.28)}.names .held .grip{cursor:grabbing;opacity:1;transform:none}
-.cols{display:flex;justify-content:space-between;gap:12px}.by-plus{padding-inline-end:52px}
+.cols{display:flex;justify-content:space-between;align-items:center;gap:12px}.order{display:inline-flex;align-items:center;gap:6px;font-weight:700;margin-block:-10px}.order svg{width:18px;height:18px;color:var(--mute)}.by-plus{padding-inline-end:52px}
 .meal h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:23px;font-weight:800;padding-block:10px 8px}
 .meal h2 b{font-variant-numeric:tabular-nums}
 .meal h2+small{display:block;margin-top:-6px;padding-bottom:9px}
+/* "Dinner +": the name and the plus are one button. An empty one takes a single line, so the whole day fits on the screen */
+.cat{margin-top:0;padding-bottom:0}.cat:first-child{margin-top:12px}.cat:has(li){padding-bottom:20px}
+.cat h2{align-items:center;min-height:52px;padding-block:0}.cat h2+small{margin-top:-4px}
+.put{display:inline-flex;align-items:center;gap:12px;min-height:52px;text-align:start;overflow-wrap:anywhere}
+.put span{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--field)}.put svg{width:20px;height:20px;stroke-width:2.6}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-top:1px solid var(--hair);line-height:1.3;overflow-wrap:anywhere}
 .row small{display:block}
 .row b{font-size:18px;font-variant-numeric:tabular-nums}
+/* Choosing foods in the diary for a meal: a tick in front of each, and the bar at the bottom says how many */
+#diary .row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.picking #tabs .wrap:first-child,#picks:empty{display:none}
+#tabs #picks{grid-template-columns:40px minmax(0,1fr) auto auto;gap:8px;font-weight:700;line-height:1.2}#picks:empty{display:none!important}#picks .pri{white-space:nowrap;padding-inline:12px}#tabs #picks button:not(.pri){place-items:center;align-content:center;color:var(--ink);font-size:16px}#tabs #picks button.bad:not(.pri){color:var(--bad)}#picks i{font-style:normal}@media(max-width:350px){#picks i{display:none}}
+.row[aria-pressed]{grid-template-columns:26px minmax(0,1fr) auto}
+.row[aria-pressed]::before{content:"";width:24px;height:24px;border-radius:50%;border:2px solid var(--mute)}
+.row[aria-pressed=true]::before{content:"✓";display:grid;place-items:center;border-color:var(--ink);background:var(--ink);color:var(--bg);font-size:15px;font-weight:800;line-height:1}
+/* Swiping a food away shows what will happen under it */
+#diary .row{touch-action:pan-y;transition:transform .16s}#toast{touch-action:pan-y;transition:transform .16s}
+.swiped{position:relative;overflow:clip;background:var(--bad);color:var(--bg)}.swiped .row{position:relative;z-index:1;background:var(--bg);color:var(--ink);box-shadow:none;opacity:1}
+.swiped::after{content:"Remove";position:absolute;inset:0 16px 0 auto;display:grid;place-items:center;font-weight:700}.swiped.right::after{inset:0 auto 0 16px}
 .in{padding-inline-start:18px}
-.tog{display:flex!important;align-items:center;gap:4px}.tog svg{width:18px;height:18px}
+.tog{display:flex!important;align-items:center;gap:4px}.tog svg{width:18px;height:18px;transition:transform .16s}
 [aria-expanded=true] .tog svg{transform:rotate(180deg)}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;border-top:1px solid var(--hair);padding-top:12px}
 .note{padding-block:28px;color:var(--mute)}
@@ -114,7 +130,7 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 #tabs{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom,0px)}
 #tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.6fr);gap:2px;align-items:center;padding-block:8px}
 #tabs button:not(.pri){display:grid;justify-items:center;font-size:13px;line-height:1.2;color:var(--mute);border-radius:10px;padding-block:3px}
-#t-add{padding:0 6px;white-space:nowrap}
+#t-add{padding:0 6px;gap:4px;white-space:nowrap}#t-add svg{width:18px;height:18px;stroke-width:2.8}
 #tabs [aria-current]{color:var(--ink)!important;font-weight:700}
 #tabs [aria-current] svg{stroke-width:2.6}
 
@@ -124,7 +140,7 @@ dialog[open]{display:flex;flex-direction:column}
 html:has(dialog[open]){overflow:hidden} /* the page behind stays still */
 #sh-t:focus{outline:0}
 dialog::backdrop{background:rgb(29 16 32/.6)}
-.sh{display:flex;align-items:center;gap:4px;padding:calc(8px + env(safe-area-inset-top,0px)) 6px 8px 16px;border-bottom:7px solid var(--ink)}
+.sh{display:flex;align-items:center;gap:4px;padding:calc(8px + env(safe-area-inset-top,0px)) 6px 8px 16px;border-bottom:1px solid var(--hair)}
 .sh h2{flex:1;font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
 .sh button{width:46px;display:grid;place-items:center}
 #sh-back{margin-inline-start:-12px}
@@ -138,7 +154,7 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 .typing dialog{height:min(var(--shown),860px);margin-block:var(--from) auto}.typing .sf{padding-bottom:12px}
 /* A phone on its side: little height, so the bars give theirs to what's between them */
 @media(max-height:480px) and (min-width:560px){
-  dialog{height:100%;border-radius:0}.sh{padding-block:4px;border-bottom-width:4px}.sf{padding-block:6px max(6px,env(safe-area-inset-bottom,0px))}.sf .pri,.sf .sec{min-height:44px}
+  dialog{height:100%;border-radius:0}.sh{padding-block:4px}.sf{padding-block:6px max(6px,env(safe-area-inset-bottom,0px))}.sf .pri,.sf .sec{min-height:44px}
   #tabs .wrap{padding-block:2px}#tabs button:not(.pri){align-content:center}#tabs button:not(.pri) svg{display:none}#t-add{min-height:40px}
   #band .big b{font-size:56px}body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}}
 
@@ -186,7 +202,9 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 .three{grid-template-columns:repeat(3,minmax(0,1fr))}
 details{margin-top:18px;border-top:1px solid var(--hair)}
 summary{font-weight:600;min-height:48px;display:flex;align-items:center;cursor:pointer}
-summary::after{content:"+";margin-inline-start:auto;font-size:24px}details[open] summary::after{content:"–"}
+summary{list-style:none}summary::-webkit-details-marker{display:none}
+/* the same arrow as on a meal in the diary: down is closed, up is open. A plus only ever means add */
+summary::after{content:"";margin-inline-start:auto;width:22px;height:22px;background:currentColor;--open:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");-webkit-mask:var(--open) center/contain no-repeat;mask:var(--open) center/contain no-repeat;transition:transform .16s}details[open]>summary::after{transform:rotate(180deg)}
 .thumb{display:block;width:100%;max-height:210px;object-fit:contain;background:var(--field);border-radius:12px;margin-bottom:10px}
 .flag{background:var(--field);border-radius:10px;padding:10px 12px;margin-bottom:6px}
 .err{font-weight:600;padding-top:10px}
@@ -227,8 +245,8 @@ dialog #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}dialog .sf:not
   <button data-do="tab" data-tab="foods" id="t-foods"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0zM8 7.5c0-2 2-2 2-4M13 7.5c0-2 2-2 2-4"/></svg>Foods</button>
   <button data-do="tab" data-tab="tried" id="t-tried"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg>Tried</button>
   <button data-do="tab" data-tab="settings" id="t-settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>Settings</button>
-  <button class="pri" data-do="add" id="t-add">Log food</button>
-</div></nav>
+  <button class="pri" data-do="add" id="t-add">+ Add</button>
+</div><div class="wrap" id="picks"></div></nav>
 <dialog id="sheet" aria-labelledby="sh-t">
   <div class="sh">
     <button id="sh-back" data-do="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button>

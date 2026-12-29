@@ -16,15 +16,16 @@ with one or two plain sentences about what's different.
    in `my-data.js`, and nowhere else. While the project is public, ask before putting anything but foods there. No server, account, sync, analytics or new outside service unless the owner asks.
 4. **Never damage saved data.** Phones hold years of diary. New fields are optional, old records must still open, and past
    days are never rewritten. See "Changing what is kept" in `store.js`.
-5. **Logging and making a food are separate jobs.** "Log" always means "I ate this". "New food" only saves a food to the
-   list. Never mix the two on one screen or in one button.
+5. **Eating a food and making one are separate jobs, and the words say which.** "+ Add", and the plus in "Lunch +", mean "I ate this".
+   "Create food" and "+ Create" only save a food to the list. Never "log" on the screen, and never both jobs in one button.
+   A plus only ever means add. Something that opens has the down arrow, which turns when it's open.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
    uses it when the owner taps Use.
 9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
    amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200.
-10. **Folders for meals are optional** and can sit inside each other. Log food opens at the folder that was open last.
+10. **Folders for meals are optional** and can sit inside each other. + Add opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
 12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, to one decimal, for the
     eye. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
@@ -84,7 +85,7 @@ that folder. This project is public, and so is `my-data.js`: never put the diary
 ## Sharing a food, and sharing the app
 
 - **A food or a meal** (`share.js`): the owner taps Share, and it becomes a code such as `FL1-RglPYXRz...`, or a link with that code
-  after the #. Pasting it in New food, or in a search, brings everything back, in anyone's copy of the app. Codes people have sent
+  after the #. Pasting it in Create food, or in a search, brings everything back, in anyone's copy of the app. Codes people have sent
   must work for ever: only add fields, at the end of `SHARED`, and keep the old code in the logic test passing.
 - **The app, for someone who only wants to use it:** send them the address of a blank copy. Their data stays on their own phone.
 - **A new project from this one:** `node tools/make_template.js ../new-name owner/new-name` copies everything except the owner's data
