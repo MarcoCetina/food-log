@@ -13,9 +13,12 @@
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
      days/DATE     {date, water, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
-     targets       {kcal, protein, carbs, fat, water}              daily targets, any can be missing
+     targets       {kcal, protein, carbs, fat, water, pour}        daily targets, any can be missing. pour is one tap of water
      tried         {list: [{id, name, brand, shop, barcode, food, again, why, note, at}]}   products you've tried. again is
-                   "no", "maybe" or "yes"; why holds words from WHY in foods.js, with spaces between; food is a food's ID
+                   "no", "maybe" or "yes"; why holds the ids of reasons, with spaces between; food is a food's ID
+     slots         {list: [{id, name, gone}]}                      your own eating categories, in order. Nothing saved means
+                   SLOTS below. gone marks a removed one, which past days still show
+     reasons       {list: [{id, name, gone}]}                      the same for the reasons in Tried. Empty means REASONS in foods.js
      view          {folder}                                        the folder that was open last
      backup        {at, since}                                     when a backup was last saved, and when this phone started
      ai            {kind, which, key, model}                       the connected AI, if any (see ai.js). Never goes into a backup
@@ -25,6 +28,9 @@
 
    Changing what is kept: add new fields as optional and read old records without them, because phones out there hold
    years of diary. Add the field to FIELDS below as well, or backups will leave it out. */
+
+// The eating categories everyone starts with. An entry keeps the id, so a new name never touches the diary.
+const SLOTS = [{ id: "breakfast", name: "Breakfast" }, { id: "lunch", name: "Lunch" }, { id: "dinner", name: "Dinner" }, { id: "snacks", name: "Snacks" }];
 
 /* ---------- On this phone ---------- */
 async function phoneStore() {
@@ -118,7 +124,7 @@ function claudeStore(db, uid) {
 
 /* ---------- Backup ----------
    One ordinary JSON file that holds the whole log, so any app, spreadsheet or AI can read it:
-     {app: "my-food-log", version: 1, saved, targets, foods: [...], folders: [...], meals: [...], days: [...], tried: [...]}
+     {app: "my-food-log", version: 1, saved, targets, foods: [...], folders: [...], meals: [...], days: [...], tried: [...], slots: [...], reasons: [...]}
    Raise version only if an older app could no longer read the file properly. */
 const BACKUP = { app: "my-food-log", version: 1 };
 
@@ -126,9 +132,11 @@ const BACKUP = { app: "my-food-log", version: 1 };
 // tampered backup can't put surprises in the database.
 const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])) };
 const FIELDS = {
-  targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number" },
+  targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number", pour: "number" },
   foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", over: "string", gone: "boolean" },
   tried: { id: "string", name: "string", brand: "string", shop: "string", barcode: "string", food: "string", again: "string", why: "string", note: "string", at: "string" },
+  slots: { id: "string", name: "string", gone: "boolean" },
+  reasons: { id: "string", name: "string", gone: "boolean" },
   folders: { id: "string", name: "string", parent: "string" },
   meals: { id: "string", name: "string", folder: "string", used: "number" },
   items: { food: "string", amount: "number", unit: "string", ...FOOD_FIELDS },
@@ -138,13 +146,14 @@ const only = (o, kind) => Object.fromEntries(Object.entries(FIELDS[kind]).filter
 const goodId = (id) => typeof id === "string" && /^[\w.~:@+-]{1,100}$/.test(id);
 
 async function makeBackup(store) {
-  const [targets, foods, folders, meals, days, tried] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays(), store.one("tried")]);
-  return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [] });
+  const [targets, foods, folders, meals, days, tried, slots, reasons] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays(), store.one("tried"), store.one("slots"), store.one("reasons")]);
+  return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [], slots: slots.list || [], reasons: reasons.list || [] });
 }
-function tidyBackup({ saved, targets, foods, folders, meals, days, tried }) {
+function tidyBackup({ saved, targets, foods, folders, meals, days, tried, slots, reasons }) {
   const records = (list, kind) => (Array.isArray(list) ? list : []).map((o) => ({ from: o, o: only(o, kind) }));
   const kept = (list, kind) => records(list, kind).filter(({ o }) => goodId(o.id) && o.name);
   const eaten = (list, kind) => records(list, kind).map(({ o }) => o).filter((o) => o.name && o.amount > 0).map((o) => ({ ...o, unit: /^(g|tsp|tbsp)$/.test(o.unit) ? o.unit : "serving" }));
+  const categories = kept(slots, "slots").map(({ o }) => o), known = new Set([...SLOTS, ...categories].map((s) => s.id));
   return {
     ...BACKUP, saved: typeof saved === "string" ? saved : new Date().toISOString(),
     targets: only(targets, "targets"),
@@ -153,9 +162,11 @@ function tidyBackup({ saved, targets, foods, folders, meals, days, tried }) {
     meals: kept(meals, "meals").map(({ from, o }) => ({ ...o, items: eaten(from.items, "items") })),
     days: (Array.isArray(days) ? days : []).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d?.date)).sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({
       date: d.date, water: d.water > 0 ? Number(d.water) : 0,
-      entries: eaten(d.entries, "entries").filter((e) => goodId(e.id)).map((e) => ({ ...e, slot: /^(breakfast|lunch|dinner|snacks)$/.test(e.slot) ? e.slot : "snacks" })),
+      entries: eaten(d.entries, "entries").filter((e) => goodId(e.id)).map((e) => ({ ...e, slot: known.has(e.slot) ? e.slot : "snacks" })),
     })),
-    // a backup from before this list existed says nothing about it, so restoring one leaves yours alone
+    // a backup from before these lists existed says nothing about them, so restoring one leaves yours alone
+    ...(Array.isArray(slots) ? { slots: categories } : {}),
+    ...(Array.isArray(reasons) ? { reasons: kept(reasons, "reasons").map(({ o }) => o) } : {}),
     ...(Array.isArray(tried) ? { tried: kept(tried, "tried").map(({ o }) => ({ ...o, again: /^(no|yes)$/.test(o.again) ? o.again : "maybe" })) } : {}),
   };
 }
@@ -180,8 +191,20 @@ async function restoreBackup(store, data, replace) {
     await store.putMany(name, list);
     brought[name] = list.length;
   }
+  // eating categories and reasons come before the days and notes that use them. One with the same name as yours becomes yours
+  const become = {};
+  for (const name of ["slots", "reasons"]) {
+    if (!data[name]) continue;
+    const mine = now[name], list = replace || !mine.length ? data[name] : [...mine];
+    if (!replace && mine.length) for (const s of data[name].filter((o) => !mine.some((m) => m.id === o.id))) {
+      const same = mine.find((m) => fold(m.name) === fold(s.name));
+      if (same) become[s.id] = same.id; else list.push(s);
+    }
+    if (replace || list.length) await store.putOne(name, { list });
+  }
   const daysHere = new Map(now.days.map((d) => [d.date, d])), days = [];
-  for (const d of data.days) {
+  for (const day of data.days) {
+    const d = { ...day, entries: day.entries.map((e) => (become[e.slot] ? { ...e, slot: become[e.slot] } : e)) };
     const old = replace ? null : daysHere.get(d.date);
     if (!old) { days.push({ id: d.date, ...d }); continue; }
     const mine = has(old.entries, id), missing = d.entries.filter((e) => !mine.has(e.id));
@@ -190,7 +213,8 @@ async function restoreBackup(store, data, replace) {
   await store.putMany("days", days);
   brought.days = days.length;
   if (data.tried) {
-    const list = replace ? data.tried : data.tried.filter((t) => !now.tried.some((o) => o.id === t.id) && !triedOf(now.tried, { ...t, id: t.food }));
+    const list = replace ? data.tried : data.tried.filter((t) => !now.tried.some((o) => o.id === t.id) && !triedOf(now.tried, { ...t, id: t.food }))
+      .map((t) => (t.why ? { ...t, why: t.why.split(" ").map((id) => become[id] || id).join(" ") } : t));
     if (replace || list.length) await store.putOne("tried", { list: replace ? list : [...now.tried, ...list] });
     brought.tried = list.length;
   }

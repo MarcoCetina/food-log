@@ -106,6 +106,22 @@ function wrongWith(f) {
 }
 eq("my-foods.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f.id || f.name}: ${why}`)), []);
 eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [precise(total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal), f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
+// Everything that's kept can be changed in the app, without an AI. Added a field? Put it on its screen too. Only what the app fills in by itself is listed here
+const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), code = (name) => { const from = app.indexOf(`function ${name}(`); return app.slice(from, app.indexOf("\n}\n", from)); };
+const box = (form, start) => (k) => new RegExp(`\\b(text|number)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
+const SCREENS = {
+  foods: { by: ["id", "used", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
+  tried: { by: ["id", "food", "at"], can: box(code("openTried"), "y") },
+  targets: { by: [], can: (k) => app.includes(`["${k}", "`) },
+  slots: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") }, // gone: the cross
+  reasons: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") },
+  folders: { by: ["id"], can: box(code("openFolderForm"), "d") },
+  meals: { by: ["id", "used"], can: box(code("openMeal"), "m") },
+  items: { by: ["food", ...copied], can: (k) => ({ amount: /id="amt"/, unit: /name="unit"/ })[k]?.test(code("openAmount")) }, // copied from the food, which can be changed
+  entries: { by: ["id", "at", "food", "group", "groupName", ...copied], can: (k) => ({ amount: /id="amt"/, unit: /name="unit"/, slot: /id="a-slot"/ })[k]?.test(code("openAmount")) },
+};
+eq("everything that's kept can be changed in the app", Object.entries(kinds).flatMap(([kind, fields]) => Object.keys(fields).filter((k) => !SCREENS[kind]?.by.includes(k) && !SCREENS[kind]?.can(k)).map((k) => `${kind}: ${k}`)), []);
+eq("my-foods.js holds nothing the app can't change", MY_FOODS.flatMap((f) => Object.keys(f)).filter((k) => !["opens", "odd"].includes(k) && !(k in kinds.foods)), []); // opens is start and startIn; odd is only for the check above
 eq("no id twice in my-foods.js", MY_FOODS.map((f) => f.id).filter((id, i, all) => all.indexOf(id) !== i), []);
 eq("no food twice in my-foods.js", MY_FOODS.filter((f, i) => MY_FOODS.some((o, j) => j < i && sameFood(o, f))).map((f) => f.id), []);
 const shake = { id: "shake", name: "Shake, Vanilla", serving: "1 scoop (30 g)", grams: 30, kcal: 110, protein: 25, carbs: 2, fat: 0.5 };
@@ -198,6 +214,17 @@ const memory = (start) => {
   const noted = readBackup(file({ tried: [...notes, { id: "t3", name: "Bar", again: "<b>", why: 5 }, { id: "t4" }] })).data;
   eq("odd notes", noted.tried[2], { id: "t3", name: "Bar", again: "maybe" });
   eq("notes are added once", [(await restoreBackup(s, noted, false)).tried, (await restoreBackup(s, noted, false)).tried, (await makeBackup(s)).tried.map((t) => t.id)], [2, 0, ["t1", "t2", "t3"]]);
+  // your own eating categories travel with the backup
+  const snack = { id: "c1", name: "Protein snack" }, base = [{ id: "breakfast", name: "Morning" }, { id: "lunch", name: "Lunch" }], ate = (slot, id) => ({ id, slot, amount: 1, unit: "serving", name: "Bar", serving: "1", kcal: 100 });
+  const theirSlots = readBackup(file({ slots: [...base, snack], days: [{ date: "2026-12-20", water: 0, entries: [ate("c1", "x1"), ate("nowhere", "x2")] }] })).data;
+  eq("an entry keeps its own category", theirSlots.days[0].entries.map((e) => e.slot), ["c1", "snacks"]);
+  let p = await memory({}); await restoreBackup(p, theirSlots, false); eq("a new phone gets them all", (await p.one("slots")).list, [...base, snack]);
+  p = await memory({}); await p.putOne("slots", { list: [...base, { id: "own", name: "protein SNACK" }] }); await restoreBackup(p, theirSlots, false);
+  eq("one with the same name becomes yours", [(await p.one("slots")).list.map((s) => s.id), (await p.allDays())[0].entries[0].slot], [["breakfast", "lunch", "own"], "own"]);
+  await restoreBackup(p, theirs, false); eq("an older backup leaves them alone", (await p.one("slots")).list.length, 3);
+  p = await memory({}); await p.putOne("reasons", { list: [{ id: "mine", name: "too sweet" }] }); await restoreBackup(p, readBackup(file({ reasons: [{ id: "r9", name: "Too sweet" }, { id: "r8", name: "Dry" }], tried: [{ id: "t9", name: "Cake", why: "r9 r8" }] })).data, false);
+  eq("reasons travel too", [(await p.one("reasons")).list.map((r) => r.id), (await p.one("tried")).list[0].why], [["mine", "r8"], "mine r8"]);
+  p = await memory({}); const plainPhone = await makeBackup(p); await restoreBackup(p, theirSlots, true); await restoreBackup(p, plainPhone, true); eq("and Undo goes back to the usual four", (await p.one("slots")).list, []);
   eq("adding it twice changes nothing", await restoreBackup(s, theirs, false), { folders: 0, foods: 0, meals: 0, days: 0 });
   const before = now;
   await restoreBackup(s, theirs, true);

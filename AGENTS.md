@@ -21,11 +21,17 @@ with one or two plain sentences about what's different.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
    uses it when the owner taps Use.
-9. **Liquids and water are in ml.** No glasses or cups for water.
+9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
+   amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200.
 10. **Folders for meals are optional** and can sit inside each other. Log food opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
 12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, to one decimal, for the
     eye. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
+
+13. **Everything can be changed in the app, by hand.** An AI is a faster way, never the only way. Whatever is kept, or comes in through
+    `my-foods.js`, has a box, a choice or a button on a screen, and so does every list of names (eating categories, reasons). Add a
+    field and its screen in the same change. The logic test compares `FIELDS` in `store.js` with the screens and names what's missing:
+    give it a screen, and don't add it to the test's exceptions unless the app itself fills it in.
 
 ## How the code works
 
@@ -106,7 +112,7 @@ The same files can also run as a private page inside Claude, where `window.claud
 ## The backup file
 
 One JSON file holds everything, one record per line, so any other app can take over:
-`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried}`. The top of `store.js` explains each field.
+`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried, slots, reasons}`. The top of `store.js` explains each field.
 Values are for one serving; `grams` means ml for liquids.
 
 ## Idea for later: logging in with a ChatGPT account

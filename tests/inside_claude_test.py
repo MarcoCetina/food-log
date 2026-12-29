@@ -158,8 +158,9 @@ with chrome() as b:
     n = len(day()["entries"]); pg.click("[data-do=dropGroup]"); pause(); ok("meal removed", len(day()["entries"]) == n - 3); pg.click("#toast button"); pause(); ok("undo brings it back", len(day()["entries"]) == n)
 
     # water
-    pg.click("#w-more"); pg.click("#w-more"); pg.click("#w-more"); pause(700); ok("three quick taps are three glasses", day()["water"] == 750, day()["water"])
-    pg.click("#w-less"); pause(); ok("one glass off", day()["water"] == 500); pg.click("#w-set"); pause(150); pg.fill("#w-ml", "1330"); pg.click("[data-do=saveWater]"); pause()
+    pg.click("#w-more"); pg.click("#w-more"); pg.click("#w-more"); pause(700); ok("three quick taps are three glasses", day()["water"] == 600, day()["water"])
+    pg.click("#w-less"); pause(); ok("one glass off", day()["water"] == 400); ok("200 is only the placeholder", pg.input_value("#w-by") == "" and pg.get_attribute("#w-by", "placeholder") == "200")
+    pg.fill("#w-by", "150"); pg.click("#w-more"); pause(); ok("your own amount", day()["water"] == 550 and pg.input_value("#w-by") == "150", day()["water"]); pg.click("#w-less"); pause(); ok("works both ways", day()["water"] == 400); pg.fill("#w-by", ""); pg.click("#w-more"); pause(); ok("emptied, it is 200 again", day()["water"] == 600); pg.click("#w-set"); pause(150); pg.fill("#w-ml", "1330"); pg.click("[data-do=saveWater]"); pause()
     ok("typed water total", day()["water"] == 1330 and "1,330" in pg.inner_text(".water")); ok("water left the entries alone", len(day()["entries"]) == n); shot("20-full-day")
 
     # typing in with kJ, and a clear message when something is missing

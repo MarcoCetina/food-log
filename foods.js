@@ -311,15 +311,16 @@ function freshItem(item, food) {
 
 /* ---------- Products you've tried ---------- */
 
-const WHY = [["flavour", "Bad flavour"], ["bloated", "Makes me bloated"], ["gassy", "Makes me gassy"], ["other", "Other"]];
+// The reasons everyone starts with. They can be changed in the app, like the eating categories (S.reasons)
+const REASONS = [{ id: "flavour", name: "Bad flavour" }, { id: "bloated", name: "Makes me bloated" }, { id: "gassy", name: "Makes me gassy" }, { id: "other", name: "Other" }];
 const AGAIN = [["no", "Don't buy again"], ["maybe", "Not sure"], ["yes", "Buy again"]];
-const whyText = (t) => WHY.filter(([k]) => (t.why || "").split(" ").includes(k)).map(([, words]) => words).join(", ");
+const whyText = (t, reasons = REASONS) => reasons.filter((r) => (t.why || "").split(" ").includes(r.id)).map((r) => r.name).join(", ");
 const againText = (t) => AGAIN.find(([k]) => k === t.again)?.[1] ?? "Not sure";
 // The note about a food: linked to it, the same barcode, or the same name from the same brand. Another flavour is another name.
 const triedOf = (list, food) => list.find((t) => (t.food && t.food === food.id) || sameBarcode(t.barcode, food.barcode)
   || (fold(t.name).trim() === fold(food.name).trim() && fold(t.brand).trim() === fold(food.brand).trim()));
 // Looks through everything in a note, so "bloated" or "costco" work too. Newest first.
-const searchTried = (list, query) => list.filter((t) => { const s = fold([t.name, t.brand, t.shop, t.note, whyText(t), againText(t)].join(" ")); return fold(query).trim().split(/\s+/).every((w) => s.includes(w)); })
+const searchTried = (list, query, reasons = REASONS) => list.filter((t) => { const s = fold([t.name, t.brand, t.shop, t.note, whyText(t, reasons), againText(t)].join(" ")); return fold(query).trim().split(/\s+/).every((w) => s.includes(w)); })
   .sort((a, b) => (b.at || "").localeCompare(a.at || ""));
 
 /* ---------- Adding up, searching and exporting ---------- */

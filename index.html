@@ -68,15 +68,20 @@ label.pri:has(:focus-visible),label.sec:has(:focus-visible),.seg label:has(:focu
 .macros dt{color:var(--band-mute);font-size:14px}
 .macros dd{font-size:18px;font-weight:700}
 .macros small{color:var(--band-mute);font-size:13px}
-.water{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid rgb(255 255 255/.24)}
-.water button:first-child{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
-.water span{flex:1}.water b{font-size:18px}.water small{color:var(--band-mute)}
-.water .bar{height:5px;margin-top:5px}
-#w-more{width:auto;padding-inline:12px;font-weight:700;white-space:nowrap}
-.sq{width:52px;display:grid;place-items:center;border:2px solid #fff;border-radius:12px}
+.water{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:8px;font-size:14px;border-top:1px solid rgb(255 255 255/.24)}
+.water>button{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
+.water span{flex:1}.water b{font-size:15px}.water small{color:var(--band-mute);font-size:13px}.water .i{width:18px;height:18px}
+.water .bar{height:4px;margin-top:4px}
+.pour{display:flex;align-items:center;border:1px solid rgb(255 255 255/.45);border-radius:10px}
+.pour button{width:38px;min-height:36px;display:grid;place-items:center}
+.pour label{display:flex;align-items:center;gap:3px;color:var(--band-mute);font-size:13px}
+.pour input{width:5ch;border:0;border-radius:6px;background:rgb(255 255 255/.14);color:#fff;font-size:16px;font-weight:700;text-align:center;padding:0;min-height:28px}
+.pour input::placeholder{color:#fff;opacity:1}
 
 /* Diary: one block per meal, ruled like a nutrition label */
 .meal{border-top:7px solid var(--ink);padding-bottom:22px;margin-top:20px}
+.names li{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;padding-bottom:8px}.names button{display:grid;place-items:center}
+.cols{display:flex;justify-content:space-between;gap:12px}.by-plus{padding-inline-end:52px}
 .meal h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:23px;font-weight:800;padding-block:10px 8px}
 .meal h2 b{font-variant-numeric:tabular-nums}
 .meal h2+small{display:block;margin-top:-6px;padding-bottom:9px}
