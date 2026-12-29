@@ -53,20 +53,23 @@ There is one way of working: change it, look at it, publish it. No dev or previe
 - **Try:** `index.html` opens straight from the folder, with no web server. On the owner's computer, open it in their browser
   after the first change (Windows: `start index.html`); after that they only refresh. It keeps its own diary, apart from the
   phone's. Run only the logic test while they're still trying things.
-- **Publish:** only when the owner says "publish". Run the tests this computer can run, commit, bring in the newest `main`,
-  push to `main`, and check that the GitHub run passed before saying it's live. Never force-push.
+- **Publish:** only when the owner says "publish". Run the logic test, commit, bring in the newest `main` and push to `main`.
+  GitHub then runs all three tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
+  for that run (`gh run watch`, or the Actions page) before saying it's live. If it fails, the phone keeps the version it
+  has: fix it and push again. Never force-push.
 - **Undo:** when the owner says "undo", `git revert` the last published change and publish that.
 - Start each session with `git pull`, because changes also come from the phone and from the other AI.
 
 ## Test it
 
 ```
-python3 -m http.server 8000        only for what a file can't do, such as offline use: http://localhost:8000
+python3 -m http.server 8000        only for what a file can't do (offline use, the OpenRouter login): http://localhost:8000
 node tests/logic_test.js           numbers, pasted text, barcodes, backups
 python3 tests/phone_test.py        the whole app on a phone, without AI, with each AI, and offline
 python3 tests/inside_claude_test.py  the copy that runs inside Claude
 ```
 
+The owner's computer has Windows: use `python` there instead of `python3`, and Git Bash for the `.sh` files.
 The browser tests need `pip install playwright pillow` and `playwright install chromium`. They use stand-ins, so they
 cost nothing and need no connection. Pictures of the screens land in `tests/shots/`: look at the ones you changed. Every
 change comes with a check for it, and all three must pass.

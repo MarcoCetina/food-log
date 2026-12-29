@@ -228,10 +228,15 @@ with chrome() as b:
     look("new-food", ["#hello-new"]); look("scan", ["#new-scan"]); pg.click("#sh-x"); look("backup", ["#t-settings", "#d-backup"]); pg.click("#sh-x"); look("restore", ["#d-restore"]); pg.click("#sh-x"); look("connect", ["#ai-on", "#sheet summary"])
     pg.click("#ai-app"); pause(); pg.fill("#g-kcal", "2000"); pg.click("#t-foods"); pause(); pg.fill("#lib-q", "pad thai"); pause(150); look("hand-over", ["#l-ask"], "hand-b"); ctx.close()
 
+    # ---------- opened straight from the folder, with no web server: how the owner tries a change on a computer ----------
+    ctx = b.new_context(**PHONE); pg = ctx.new_page(); listen(pg); pg.goto((ROOT / "index.html").as_uri()); pg.wait_for_selector("#add-lunch"); pause()
+    pg.click("#add-lunch"); pause(); pg.fill("#add-q", "banana"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); pg.reload(); pg.wait_for_selector("#add-lunch"); pause(400)
+    ok("opens from the folder and keeps its diary", kcal() == "112" and pg.evaluate("document.fonts.check('700 16px Archivo')"), kcal()); ctx.close()
+
     # ---------- kept on the phone: opens with no connection, and notices a new version ----------
     build = lambda version: subprocess.run(["sh", "tools/make_site.sh", version], cwd=ROOT, check=True, capture_output=True)
     build("test-1"); listed = set(re.search(r"const FILES = \[(.*?)\]", (ROOT / "sw.js").read_text(), re.S)[1].replace('"', "").replace("./", "index.html").split(", "))
-    needed = {str(f.relative_to(ROOT / "_site")) for f in (ROOT / "_site").rglob("*") if f.is_file()} - {"sw.js", "icons/icon.svg", "icons/apple-touch-icon.png", "fonts/LICENSE.txt"}
+    needed = {f.relative_to(ROOT / "_site").as_posix() for f in (ROOT / "_site").rglob("*") if f.is_file()} - {"sw.js", "icons/icon.svg", "icons/apple-touch-icon.png", "fonts/LICENSE.txt"}
     ok("every file the app needs is kept on the phone", listed == needed, listed ^ needed)
     ctx = b.new_context(**PHONE, user_agent=ANDROID); pg = ctx.new_page(); listen(pg); pg.goto(serve(ROOT / "_site")); pg.wait_for_selector("#add-lunch")
     problems = ctx.new_cdp_session(pg).send("Page.getInstallabilityErrors")["installabilityErrors"]; problems = [x for x in problems if x["errorId"] != "in-incognito"]; ok("the phone can install it", not problems, problems)  # test browsers are always incognito

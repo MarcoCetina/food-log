@@ -1,0 +1,2 @@
+# The same line endings everywhere. Without this, Git on Windows changes them and the .sh files in tools/ stop working.
+* text=auto eol=lf

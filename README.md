@@ -21,6 +21,10 @@ Both work on this same project, and both read the same guide ([AGENTS.md](AGENTS
 - **ChatGPT:** open Codex, choose this repository, and say what you'd like changed.
 - **Claude:** open Code, choose this repository, and say what you'd like changed.
 
+On a computer, get the project once with `git clone https://github.com/MarcoCetina/food-log`, then start Claude Code or Codex
+in that folder. Ask for a change, open `index.html` to see it, and refresh after each one. Say **publish** when you're happy,
+or **undo** to go back.
+
 Each change is tested first. When the tests pass it's published, and the app on your phone offers the new version. Your
 foods and diary stay as they are.
 
