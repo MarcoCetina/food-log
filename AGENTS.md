@@ -46,10 +46,22 @@ Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install,
 - A new file has to be added in four places: `index.html`, `FILES` in `sw.js`, `tools/make_site.sh` and the table above.
 - Personal data (backups, spreadsheets, keys) never goes into this project.
 
-## Try it and test it
+## Try, then publish
+
+There is one way of working: change it, look at it, publish it. No dev or preview builds, and no server to start.
+
+- **Try:** `index.html` opens straight from the folder, with no web server. On the owner's computer, open it in their browser
+  after the first change (Windows: `start index.html`); after that they only refresh. It keeps its own diary, apart from the
+  phone's. Run only the logic test while they're still trying things.
+- **Publish:** only when the owner says "publish". Run the tests this computer can run, commit, bring in the newest `main`,
+  push to `main`, and check that the GitHub run passed before saying it's live. Never force-push.
+- **Undo:** when the owner says "undo", `git revert` the last published change and publish that.
+- Start each session with `git pull`, because changes also come from the phone and from the other AI.
+
+## Test it
 
 ```
-python3 -m http.server 8000        then open http://localhost:8000
+python3 -m http.server 8000        only for what a file can't do, such as offline use: http://localhost:8000
 node tests/logic_test.js           numbers, pasted text, barcodes, backups
 python3 tests/phone_test.py        the whole app on a phone, without AI, with each AI, and offline
 python3 tests/inside_claude_test.py  the copy that runs inside Claude
