@@ -2,10 +2,10 @@
 // Run it from anywhere: node tests/logic_test.js
 const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const dir = process.argv[2] || __dirname + "/..";
-const ctx = vm.createContext({ URL, URLSearchParams });
-vm.runInContext(["basics", "my-foods", "foods", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
-  "\nthis.api = {MY_FOODS, withMine, stamp, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
-const { MY_FOODS, withMine, stamp, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
+const ctx = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob });
+vm.runInContext(["basics", "my-data", "foods", "share", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
+  "\nthis.api = {MY_DATA, ownData, ownNames, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
+const { MY_DATA, ownData, ownNames, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
 
 let failed = 0, passed = 0;
 const near = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) <= 0.6);
@@ -78,7 +78,7 @@ const plate = [1, 33, 50, 120, 286].flatMap((g) => [300, 75].map((s) => ({ ...co
 eq("foods add up to the meal", close(plate.reduce((sum, e) => sum + total([e]).kcal, 0), total(plate).kcal) && close(total(plate).kcal, 0.81 * 980), true);
 eq("a serving that is only a weight is weighed", vm.runInContext('[["300 g",300],["300 grams",300],["160 ml",160],["1,000 g",1000],["100 g",100],["1 bowl (300 g)",300],["2 biscuits",33],["30 g",33],["1 g scoop",1]].map(([serving, grams]) => isWeighed({serving, grams}))', ctx), [true, true, true, true, true, false, false, false, false]);
 
-// my-foods.js: every line is checked, so a slip never reaches the phone. The message says which food and what to fix
+// my-data.js: every line is checked, so a slip never reaches the phone. The message says which food and what to fix
 function wrongWith(f) {
   const bad = [], number = ["grams", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium", "spoon"], text = ["id", "name", "brand", "shop", "serving", "barcode", "source", "odd", "opens"];
   for (const [k, v] of Object.entries(f)) {
@@ -104,37 +104,73 @@ function wrongWith(f) {
   }
   return bad;
 }
-eq("my-foods.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f.id || f.name}: ${why}`)), []);
+const { foods: MY_FOODS = [], folders: myFolders = [], meals: myMeals = [], tried: myTried = [], targets: myTargets = {}, slots: mySlots = [], reasons: myReasons = [] } = MY_DATA;
+eq("foods in my-data.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f.id || f.name}: ${why}`)), []);
 eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [precise(total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal), f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
 // Everything that's kept can be changed in the app, without an AI. Added a field? Put it on its screen too. Only what the app fills in by itself is listed here
 const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), code = (name) => { const from = app.indexOf(`function ${name}(`); return app.slice(from, app.indexOf("\n}\n", from)); };
 const box = (form, start) => (k) => new RegExp(`\\b(text|number)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
 const SCREENS = {
   foods: { by: ["id", "used", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
-  tried: { by: ["id", "food", "at"], can: box(code("openTried"), "y") },
-  targets: { by: [], can: (k) => app.includes(`["${k}", "`) },
+  tried: { by: ["id", "food", "at", "over", "gone"], can: box(code("openTried"), "y") },
+  targets: { by: ["over"], can: (k) => app.includes(`["${k}", "`) },
   slots: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") }, // gone: the cross
   reasons: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") },
-  folders: { by: ["id"], can: box(code("openFolderForm"), "d") },
-  meals: { by: ["id", "used"], can: box(code("openMeal"), "m") },
+  folders: { by: ["id", "over", "gone"], can: box(code("openFolderForm"), "d") },
+  meals: { by: ["id", "used", "over", "gone"], can: box(code("openMeal"), "m") },
   items: { by: ["food", ...copied], can: (k) => ({ amount: /id="amt"/, unit: /name="unit"/ })[k]?.test(code("openAmount")) }, // copied from the food, which can be changed
   entries: { by: ["id", "at", "food", "group", "groupName", ...copied], can: (k) => ({ amount: /id="amt"/, unit: /name="unit"/, slot: /id="a-slot"/ })[k]?.test(code("openAmount")) },
 };
 eq("everything that's kept can be changed in the app", Object.entries(kinds).flatMap(([kind, fields]) => Object.keys(fields).filter((k) => !SCREENS[kind]?.by.includes(k) && !SCREENS[kind]?.can(k)).map((k) => `${kind}: ${k}`)), []);
-eq("my-foods.js holds nothing the app can't change", MY_FOODS.flatMap((f) => Object.keys(f)).filter((k) => !["opens", "odd"].includes(k) && !(k in kinds.foods)), []); // opens is start and startIn; odd is only for the check above
-eq("no id twice in my-foods.js", MY_FOODS.map((f) => f.id).filter((id, i, all) => all.indexOf(id) !== i), []);
-eq("no food twice in my-foods.js", MY_FOODS.filter((f, i) => MY_FOODS.some((o, j) => j < i && sameFood(o, f))).map((f) => f.id), []);
+eq("my-data.js holds nothing the app can't change", MY_FOODS.flatMap((f) => Object.keys(f)).filter((k) => !["opens", "odd"].includes(k) && !(k in kinds.foods)), []); // opens is start and startIn; odd is only for the check above
+// the rest of my-data.js: everything points at something that exists, and every value is one the app knows
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/, anyFood = (id) => MY_FOODS.some((f) => f.id === id) || BASICS.some((b) => "usda-" + b[0] === id), goodAmount = (food, text) => { const at = readAmount(text), f = at && ownData({ foods: MY_FOODS, meals: [{ id: "x", name: "x", items: [[food, text]] }] }).meals[0].items[0]; return !!f && Number.isFinite(total([f]).kcal) && (at.unit === "serving" || !!f.grams); };
+const slips = [
+  ...Object.keys(MY_DATA).filter((k) => !["foods", "folders", "meals", "tried", "targets", "slots", "reasons"].includes(k)).map((k) => `${k} isn't one of the lists`),
+  ...[["folders", myFolders], ["meals", myMeals], ["tried", myTried], ["slots", mySlots], ["reasons", myReasons]].flatMap(([kind, list]) => list.flatMap((o, i) => [
+    ...(ID.test(o.id || "") ? [] : [`${kind}: the id "${o.id}" must be small letters, numbers and dashes`]), ...(o.name ? [] : [`${kind}: ${o.id} has no name`]), ...(list.some((x, j) => j < i && x.id === o.id) ? [`${kind}: ${o.id} is there twice`] : []),
+    ...Object.keys(o).filter((k) => !(k in kinds[kind]) && k !== "items").map((k) => `${kind}: ${o.id} has ${k}, which the app doesn't know`)])),
+  ...myFolders.filter((f) => f.parent && !myFolders.some((o) => o.id === f.parent)).map((f) => `folders: ${f.id} is inside a folder that isn't there`),
+  ...myMeals.flatMap((m) => [...(m.folder && !myFolders.some((f) => f.id === m.folder) ? [`meals: ${m.id} is in a folder that isn't there`] : []), ...(m.items?.length ? [] : [`meals: ${m.id} has no foods`]),
+    ...(m.items || []).flatMap(([id, amount]) => (!anyFood(id) ? [`meals: ${m.id} has a food that isn't there: ${id}`] : goodAmount(id, amount) ? [] : [`meals: ${m.id} has an amount the food can't be counted in: ${id}, ${amount}`]))]),
+  ...myTried.flatMap((t) => [...(["no", "maybe", "yes"].includes(t.again) ? [] : [`tried: ${t.id}: again must be no, maybe or yes`]), ...(t.food && !anyFood(t.food) ? [`tried: ${t.id} is about a food that isn't there`] : []),
+    ...(t.why || "").split(" ").filter((w) => w && !(myReasons.length ? myReasons : vm.runInContext("REASONS", ctx)).some((r) => r.id === w)).map((w) => `tried: ${t.id} has a reason that isn't there: ${w}`)]),
+  ...Object.entries(myTargets).filter(([k, v]) => !(k in kinds.targets) || k === "over" || !(v > 0)).map(([k]) => `targets: ${k} must be a known target with a number`),
+];
+eq("the rest of my-data.js", slips, []);
+eq("no id twice in my-data.js", MY_FOODS.map((f) => f.id).filter((id, i, all) => all.indexOf(id) !== i), []);
+eq("no food twice in my-data.js", MY_FOODS.filter((f, i) => MY_FOODS.some((o, j) => j < i && sameFood(o, f))).map((f) => f.id), []);
 const shake = { id: "shake", name: "Shake, Vanilla", serving: "1 scoop (30 g)", grams: 30, kcal: 110, protein: 25, carbs: 2, fat: 0.5 };
 eq("the check finds slips", [{}, { kcal: 1100 }, { kcal: "110" }, { grams: 32 }, { fats: 1 }, { protein: 52 }, { serving: "1 tbsp" }, { id: "My Shake" }, { opens: "40 g" }, { opens: 40 }, { opens: "40" }, { opens: "40 ml" }, { opens: "2 servings", grams: undefined, serving: "1 scoop" }].map((slip) => wrongWith(JSON.parse(JSON.stringify({ ...shake, ...slip }))).length > 0), [false, true, true, true, true, true, true, true, false, true, true, true, false]);
 
 // your own foods on the phone: the latest change wins, wherever it was made
-const project = { ...shake, id: "my-shake" }, later = { ...project, kcal: 120 }, shown = (saved, mine) => withMine(saved, [mine]).map((f) => [f.kcal, f.used ?? null]);
+const project = { ...shake, id: "my-shake" }, later = { ...project, kcal: 120 }, shown = (saved, mine) => withMine("foods", saved, { mine: [mine] }).map((f) => [f.kcal, f.used ?? null]);
 eq("shown before it's ever eaten", shown([], project), [[110, null]]);
 eq("a new number in the project reaches a food you've eaten", shown([{ ...project, used: 5 }], later), [[120, 5]]);
-eq("a change made in the app stays", shown([{ ...project, kcal: 99, used: 5, over: stamp(project) }], project), [[99, 5]]);
-eq("until the project changes again", shown([{ ...project, kcal: 99, used: 5, over: stamp(project) }], later), [[120, 5]]);
+eq("a change made in the app stays", shown([{ ...project, kcal: 99, used: 5, over: stamp("foods", project) }], project), [[99, 5]]);
+eq("until the project changes again", shown([{ ...project, kcal: 99, used: 5, over: stamp("foods", project) }], later), [[120, 5]]);
 eq("deleted stays deleted", shown([{ ...project, gone: true }], later), []);
-eq("other foods aren't touched", withMine([{ id: "f1", name: "Toast", kcal: 95 }], [project]).map((f) => f.id), ["f1", "my-shake"]);
+eq("other foods aren't touched", withMine("foods", [{ id: "f1", name: "Toast", kcal: 95 }], { mine: [project] }).map((f) => f.id), ["f1", "my-shake"]);
+// meals, notes, targets and categories from my-data.js follow the same rule
+const from = (more = {}) => ownData({ foods: [shake], folders: [{ id: "gym", name: "Gym" }], meals: [{ id: "lunch", name: "Lunch", folder: "gym", items: [["shake", "45 g"], ["usda-1105314", "2 servings"]] }], tried: [{ id: "n1", name: "Bar", food: "shake", again: "no" }], ...more });
+eq("a meal in the file finds its foods and folder", [from().meals[0].folder, from().meals[0].items.map((i) => [i.food, i.amount, i.unit, i.name]), from().tried[0].food], ["my-gym", [["my-shake", 45, "g", "Shake, Vanilla"], ["usda-1105314", 2, "serving", "Banana"]], "my-shake"]);
+eq("new numbers in a food don't undo your own version of a meal", stamp("meals", from().meals[0]) === stamp("meals", from({ foods: [{ ...shake, kcal: 999 }] }).meals[0]), true);
+eq("targets: the latest change wins", [ownTargets({ kcal: 1 }, {}), ownTargets({ kcal: 1 }, { kcal: 2 }), ownTargets({ kcal: 1, over: '{"kcal":2}' }, { kcal: 2 }), ownTargets({ kcal: 1, over: '{"kcal":2}' }, { kcal: 3 })].map((t) => t.kcal), [1, 2, 1, 3]);
+eq("categories left out of the file are only hidden", ownNames({}, [{ id: "breakfast", name: "Breakfast" }, { id: "snacks", name: "Snacks" }], [{ id: "breakfast", name: "Early" }]), [{ id: "breakfast", name: "Early" }, { id: "snacks", name: "Snacks", gone: true }]);
+eq("and the ones made in the app stay", ownNames({ list: [{ id: "x1", name: "Supper" }, { id: "x2", name: "early" }] }, [], [{ id: "breakfast", name: "Early" }]).map((s) => [s.id, !!s.gone]), [["breakfast", false], ["x1", false], ["x2", true]]);
+
+// share codes: exact, tell when they're damaged, and trust nothing
+const whole = { name: "Kūmara 🍠, steamed", brand: "Acme", shop: "Corner & Co", serving: "1 bowl (300 g)", grams: 300, liquid: true, spoon: 14.5, kcal: 202.54321, protein: 0.013, carbs: 60.9, fat: 0, fibre: 6, sugar: 15.05, satfat: 0.1, sodium: 77, barcode: "9400550619126", start: 1 / 3, startIn: "g" };
+const one = makeCode([{ food: whole, amount: 1, unit: "serving" }]);
+eq("a food comes back exactly as it was", readCode(one), { meal: "", items: [{ food: whole, amount: 1, unit: "serving" }] });
+eq("every field that can be shared is in that check", SHARED.filter((k) => !(k in whole)), []);
+eq("a code survives a message around it", [`Try this: ${one}. Yum`, `https://x.github.io/log/#${one}`, `(${one})`, `"${one}",`].map((t) => readCode(t)?.items?.[0].food.kcal), [202.54321, 202.54321, 202.54321, 202.54321]);
+eq("damaged, newer or no code at all", [one.slice(0, -1), one.slice(0, 30), one.replace("FL1-R", "FL1-S"), "FL2-abcdefghijklmnop1234", "FL1", "just text", ""].map((t) => readCode(t)?.error ?? null), ["damaged", "damaged", "damaged", "newer", null, null, null]);
+eq("a meal keeps its amounts", (({ meal, items }) => [meal, items.map((i) => [i.food.name, i.amount, i.unit])])(readCode(makeCode([{ food: whole, amount: 50, unit: "g" }, { food: { name: "Egg", serving: "1 egg", kcal: 74 }, amount: 2, unit: "serving" }], "Brunch"))), ["Brunch", [[whole.name, 50, "g"], ["Egg", 2, "serving"]]]);
+eq("a hostile code is cleaned", (({ food, amount, unit }) => [food, amount, unit])(readCode(makeCode([{ food: { ...whole, name: "x".repeat(500), kcal: 5, protein: -3, fat: "1e999", sodium: "<img>", barcode: "a1<2", startIn: "zz", liquid: "x", serving: "" }, amount: -5, unit: "evil" }], "M")).items[0]),
+  [{ name: "x".repeat(120), brand: "Acme", shop: "Corner & Co", grams: 300, spoon: 14.5, kcal: 5, carbs: 60.9, fibre: 6, sugar: 15.05, satfat: 0.1, barcode: "12", start: 1 / 3, serving: "1 serving" }, 1, "serving"]);
+eq("codes people already have keep working", readCode("FL1-RgpPYXRzCQkJNDAgZwk0MAkJCTE1MC41CTUh495")?.items[0].food, { name: "Oats", serving: "40 g", grams: 40, kcal: 150.5, protein: 5 });
+
 // saved meals follow their foods
 const inMeal = (item, food) => { const now = freshItem({ food: "my-shake", ...project, ...item }, food); return [now.amount, now.unit, Math.round(total([now]).kcal * 10) / 10]; };
 eq("a meal gets the new number", inMeal({ amount: 2, unit: "serving" }, later), [2, "serving", 240]);
@@ -143,18 +179,18 @@ eq("weighed amounts stay as they are", inMeal({ amount: 45, unit: "g" }, later),
 eq("a meal keeps its own copy when the two can't be compared", [inMeal({ amount: 2, unit: "serving" }, { ...later, grams: null, serving: "1 bottle" }), inMeal({ amount: 45, unit: "g" }, { ...later, grams: null }), inMeal({ amount: 1, unit: "serving" }, undefined)], [[2, "serving", 220], [45, "g", 165], [1, "serving", 110]]);
 
 // products you've tried
-const notes = [{ id: "t1", name: "ISO100, Vanilla", brand: "Dymatize", again: "no", why: "bloated gassy", at: "2026-01-01" }, { id: "t2", name: "Protein bar", shop: "Costco", barcode: "3017620422003", again: "yes", note: "Great after the gym", at: "2026-02-01" }];
-eq("search in notes", ["dymatize vanilla", "bloated", "costco", "gym", "don't buy", "chocolate", ""].map((q) => searchTried(notes, q).map((t) => t.id)), [["t1"], ["t1"], ["t2"], ["t2"], ["t1"], [], ["t2", "t1"]]);
-eq("a note belongs to one flavour", [triedOf(notes, { name: "iso100, vanilla", brand: "DYMATIZE" })?.id, triedOf(notes, { name: "ISO100, Chocolate", brand: "Dymatize" }), triedOf(notes, { name: "Anything", barcode: "3017620422003" })?.id].map((x) => x ?? null), ["t1", null, "t2"]);
+const notes = [{ id: "t1", name: "Whey100, Vanilla", brand: "Acme", again: "no", why: "bloated gassy", at: "2026-01-01" }, { id: "t2", name: "Protein bar", shop: "MegaMart", barcode: "3017620422003", again: "yes", note: "Great after the gym", at: "2026-02-01" }];
+eq("search in notes", ["acme vanilla", "bloated", "megamart", "gym", "don't buy", "chocolate", ""].map((q) => searchTried(notes, q).map((t) => t.id)), [["t1"], ["t1"], ["t2"], ["t2"], ["t1"], [], ["t2", "t1"]]);
+eq("a note belongs to one flavour", [triedOf(notes, { name: "whey100, vanilla", brand: "ACME" })?.id, triedOf(notes, { name: "Whey100, Chocolate", brand: "Acme" }), triedOf(notes, { name: "Anything", barcode: "3017620422003" })?.id].map((x) => x ?? null), ["t1", null, "t2"]);
 
 // search: starts-with first, then most recent; every word must match; accents ignored
 const list = [{ name: "Peanut butter", used: 1 }, { name: "Butter chicken", used: 5 }, { name: "Butter", used: 9 }, { name: "Kūmara", brand: "" }];
 eq("search order", search(list, "butter").map((f) => f.name), ["Butter", "Butter chicken", "Peanut butter"]);
 eq("search accents", search(list, "kumara").map((f) => f.name), ["Kūmara"]);
 eq("search all words", search(list, "but pea").map((f) => f.name), ["Peanut butter"]);
-eq("search by shop", search([{ name: "Strawberries", shop: "Foodie" }, { name: "Beef sirloin", shop: "Costco" }], "costco").map((f) => f.name), ["Beef sirloin"]);
+eq("search by shop", search([{ name: "Strawberries", shop: "CornerShop" }, { name: "Beef sirloin", shop: "MegaMart" }], "megamart").map((f) => f.name), ["Beef sirloin"]);
 const berry = (shop) => ({ name: "Strawberries", brand: "", serving: "50 g", shop });
-eq("the same food from two shops is two foods", [sameFood(berry("Foodie"), berry("foodie ")), sameFood(berry("Foodie"), berry()), sameFood(berry("Foodie"), berry("Costco"))], [true, true, false]);
+eq("the same food from two shops is two foods", [sameFood(berry("CornerShop"), berry("cornershop ")), sameFood(berry("CornerShop"), berry()), sameFood(berry("CornerShop"), berry("MegaMart"))], [true, true, false]);
 eq("csv formula guard", toCsv([["=SUM(A1)", -5]]), "\ufeff'=SUM(A1),-5");
 
 check("spoons spelled out", "Name: Tahini\nServing: 2 tbsp (30 g)\nCalories: 180\nProtein: 5", { serving: "2 tablespoons (30 g)", kcal: 180 });
@@ -181,11 +217,11 @@ eq("check digits", ["3017620422003", "4902102072618", "96385074", "036000291452"
 eq("12 and 13 digits are the same product", [sameBarcode("036000291452", "0036000291452"), sameBarcode("1", ""), sameBarcode(undefined, undefined)], [true, false, false]);
 
 // backups: anything odd in the file is left out
-const good = { id: "f1", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4, shop: "Foodie" };
+const good = { id: "f1", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4, shop: "CornerShop" };
 const file = (more) => JSON.stringify({ app: "my-food-log", version: 1, saved: "2026-12-29T08:00:00.000Z", targets: {}, foods: [], folders: [], meals: [], days: [], ...more });
 eq("a cut-off file", readBackup(file().slice(0, 40)), { error: "damaged" }); eq("not a backup", readBackup('{"app":"other"}'), { error: "other" }); eq("from a newer app", readBackup(file({ version: 2 })), { error: "newer" }); eq("plain words", readBackup("hello"), { error: "damaged" });
 const odd = readBackup("My backup:\n" + file({ targets: { kcal: 2000, fat: "x" }, foods: [good, { ...good, id: "../x" }, { id: "f2" }, { ...good, id: "f3", kcal: "<img src=x>", secret: 1 }, null], days: [{ date: "2026-12-29", water: "9", entries: [{ ...good, id: "e1", slot: "brunch", amount: 2, unit: "cups" }, { ...good, id: "e2", amount: 0 }] }, { date: "soon" }] })).data;
-eq("odd foods", odd.foods, [good, { id: "f3", name: "Toast", serving: "1 slice", grams: 40, protein: 3.4, shop: "Foodie" }]); eq("odd targets", odd.targets, { kcal: 2000 });
+eq("odd foods", odd.foods, [good, { id: "f3", name: "Toast", serving: "1 slice", grams: 40, protein: 3.4, shop: "CornerShop" }]); eq("odd targets", odd.targets, { kcal: 2000 });
 eq("odd day", odd.days, [{ date: "2026-12-29", water: 9, entries: [{ id: "e1", slot: "snacks", amount: 2, unit: "serving", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4 }] }]);
 
 // which model, whose key, and reading an answer

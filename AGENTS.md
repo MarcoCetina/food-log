@@ -12,7 +12,8 @@ with one or two plain sentences about what's different.
 1. **Everything needs to be simple.** Fewer words, fewer settings, fewer taps. When in doubt, leave it out.
 2. **It works fully without AI and without a connection.** AI is an extra. No AI button or wording shows anywhere until
    one is connected; the exceptions are Settings > AI helper and the tip under Paste text. Check `S.ai` before drawing one.
-3. **The data lives on the phone.** That includes the notes in Tried, which can be about health: they never go in this project. No server, account, sync, analytics or new outside service unless the owner asks.
+3. **The data lives on the phone.** That includes the notes in Tried, which can be about health. What the owner wants an AI to manage goes
+   in `my-data.js`, and nowhere else. While the project is public, ask before putting anything but foods there. No server, account, sync, analytics or new outside service unless the owner asks.
 4. **Never damage saved data.** Phones hold years of diary. New fields are optional, old records must still open, and past
    days are never rewritten. See "Changing what is kept" in `store.js`.
 5. **Logging and making a food are separate jobs.** "Log" always means "I ate this". "New food" only saves a food to the
@@ -29,9 +30,13 @@ with one or two plain sentences about what's different.
     eye. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
 
 13. **Everything can be changed in the app, by hand.** An AI is a faster way, never the only way. Whatever is kept, or comes in through
-    `my-foods.js`, has a box, a choice or a button on a screen, and so does every list of names (eating categories, reasons). Add a
+    `my-data.js`, has a box, a choice or a button on a screen, and so does every list of names (eating categories, reasons). Add a
     field and its screen in the same change. The logic test compares `FIELDS` in `store.js` with the screens and names what's missing:
     give it a screen, and don't add it to the test's exceptions unless the app itself fills it in.
+
+14. **The app and its owner's data never mix.** Everything of the owner's is in `my-data.js`: no brand, shop, meal, note or name of theirs
+    in the code, the tests or the guides. Use invented examples (Acme, MegaMart). `tests/template_test.js` makes the blank copy on every
+    publish, and names whatever slipped through.
 
 ## How the code works
 
@@ -45,7 +50,8 @@ Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install,
 | `store.js` | Where everything is kept, what each record holds, backup and restore |
 | `online.js` | Barcodes and Open Food Facts |
 | `ai.js` | The optional AI helper, with one entry for each company |
-| `my-foods.js` | The owner's own foods, one per line. The file to change for a label, a macro or a name: see "Changing a food" |
+| `my-data.js` | Everything of the owner's, and only that: foods, meals, folders, notes, targets, categories. See "Changing the owner's data" |
+| `share.js` | A food or a meal as a short code or a link |
 | `basics.js` | 144 everyday foods from USDA, written by `tools/build_basics.py` |
 | `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/` | What makes it an app that opens offline |
 
@@ -55,23 +61,35 @@ Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install,
 - A new file has to be added in five places: `index.html`, `FILES` in `sw.js`, `tools/make_site.sh`, `tools/make_claude_copy.sh` and the table above.
 - Personal data (backups, spreadsheets, keys) never goes into this project.
 
-## Changing a food: the fast way
+## Changing the owner's data: the fast way
 
-For "change the sodium of the Dymatize", "add this label" or "it's called something else now". It should take a minute, and
-touches no code:
+For "change the sodium of the oat milk", "add this label", "make a meal of these" or "raise my protein target". It should take a
+minute, and touches no code:
 
-1. Change or add the line in `my-foods.js`. Its first comment explains every field. Copy the label exactly and don't round. If a
+1. Change or add the line in `my-data.js`. Its first comment explains every field. Copy the label exactly and don't round. If a
    number isn't on the label or from the maker, say so instead of guessing. Name foods as brand, product, flavour: each flavour
    is its own food. Never change an `id` that has been published. "Opens at" is `opens`.
 2. Run `node tests/logic_test.js`. It checks every line and says which food is wrong and why. Fix the food, not the check.
 3. Show the owner what changed, old and new. Publish when they say so.
 
 Nothing else is needed, and nothing else breaks: the phone gets the new numbers in the food list and in saved meals, days already
-logged never change, and a food the owner changed in the app keeps that change until its line changes again (`withMine()` in
+logged never change, and whatever the owner changed in the app keeps that change until its line changes again (`withMine()` in
 `foods.js`). The browser tests use their own sample foods, so changing this file can't break them.
 
+The diary itself is only on the phone, so an AI can't change what was logged.
+
 The owner's private files (exports, label photos, the list of foods still to add) are in `resources/` on their computer. Git ignores
-that folder. This project is public, so only foods go into `my-foods.js`: no diary, weight, targets or notes.
+that folder. This project is public, and so is `my-data.js`: never put the diary or weight there, and ask first about notes, meals and targets.
+
+## Sharing a food, and sharing the app
+
+- **A food or a meal** (`share.js`): the owner taps Share, and it becomes a code such as `FL1-RglPYXRz...`, or a link with that code
+  after the #. Pasting it in New food, or in a search, brings everything back, in anyone's copy of the app. Codes people have sent
+  must work for ever: only add fields, at the end of `SHARED`, and keep the old code in the logic test passing.
+- **The app, for someone who only wants to use it:** send them the address of a blank copy. Their data stays on their own phone.
+- **A new project from this one:** `node tools/make_template.js ../new-name owner/new-name` copies everything except the owner's data
+  and the history. Then, in the new folder: `git init -b main`, commit, `gh repo create`, push, and turn on GitHub Pages with
+  "GitHub Actions" as its source. Ask the owner before creating the project. A backup from this app restores there with everything.
 
 ## Try, then publish
 
@@ -81,7 +99,7 @@ There is one way of working: change it, look at it, publish it. No dev or previe
   after the first change (Windows: `start index.html`); after that they only refresh. It keeps its own diary, apart from the
   phone's. Run only the logic test while they're still trying things.
 - **Publish:** only when the owner says "publish". Run the logic test, commit, bring in the newest `main` and push to `main`.
-  GitHub then runs all three tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
+  GitHub then runs all four tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
   for that run (`gh run watch`, or the Actions page) before saying it's live. If it fails, the phone keeps the version it
   has: fix it and push again. Never force-push.
 - **Undo:** when the owner says "undo", `git revert` the last published change and publish that.
@@ -91,7 +109,8 @@ There is one way of working: change it, look at it, publish it. No dev or previe
 
 ```
 python3 -m http.server 8000        only for what a file can't do (offline use, the OpenRouter login): http://localhost:8000
-node tests/logic_test.js           numbers, pasted text, barcodes, backups
+node tests/logic_test.js           numbers, pasted text, barcodes, backups, share codes, my-data.js
+node tests/template_test.js        the blank copy: complete, working, and with nothing of the owner's
 python3 tests/phone_test.py        the whole app on a phone, without AI, with each AI, and offline
 python3 tests/inside_claude_test.py  the copy that runs inside Claude
 ```
@@ -99,7 +118,7 @@ python3 tests/inside_claude_test.py  the copy that runs inside Claude
 The owner's computer has Windows: use `python` there instead of `python3`, and Git Bash for the `.sh` files.
 The browser tests need `pip install playwright pillow` and `playwright install chromium`. They use stand-ins, so they
 cost nothing and need no connection. Pictures of the screens land in `tests/shots/`: look at the ones you changed. Every
-change comes with a check for it, and all three must pass.
+change comes with a check for it, and all four must pass.
 
 ## Publishing
 

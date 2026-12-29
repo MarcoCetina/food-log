@@ -9,7 +9,8 @@
      foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, shop, start, startIn, used, over, gone}
                    Values are for ONE serving. grams is the size of one serving. It means ml when liquid is true or the
                    serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. shop is where
-                   you buy it. over and gone are only for foods from my-foods.js that were changed or deleted here: see withMine()
+                   you buy it. over and gone are only for what comes from my-data.js and was changed or deleted here, for foods,
+                   folders, meals and notes alike: see withMine() in foods.js
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
      days/DATE     {date, water, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
@@ -132,28 +133,32 @@ const BACKUP = { app: "my-food-log", version: 1 };
 // tampered backup can't put surprises in the database.
 const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])) };
 const FIELDS = {
-  targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number", pour: "number" },
+  targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number", pour: "number", over: "string" },
   foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", over: "string", gone: "boolean" },
-  tried: { id: "string", name: "string", brand: "string", shop: "string", barcode: "string", food: "string", again: "string", why: "string", note: "string", at: "string" },
+  tried: { id: "string", name: "string", brand: "string", shop: "string", barcode: "string", food: "string", again: "string", why: "string", note: "string", at: "string", over: "string", gone: "boolean" },
   slots: { id: "string", name: "string", gone: "boolean" },
   reasons: { id: "string", name: "string", gone: "boolean" },
-  folders: { id: "string", name: "string", parent: "string" },
-  meals: { id: "string", name: "string", folder: "string", used: "number" },
+  folders: { id: "string", name: "string", parent: "string", over: "string", gone: "boolean" },
+  meals: { id: "string", name: "string", folder: "string", used: "number", over: "string", gone: "boolean" },
   items: { food: "string", amount: "number", unit: "string", ...FOOD_FIELDS },
   entries: { id: "string", slot: "string", at: "string", food: "string", group: "string", groupName: "string", amount: "number", unit: "string", ...FOOD_FIELDS },
 };
 const only = (o, kind) => Object.fromEntries(Object.entries(FIELDS[kind]).filter(([k, type]) => typeof o?.[k] === type && (type !== "number" || Number.isFinite(o[k]))).map(([k]) => [k, o[k]]));
 const goodId = (id) => typeof id === "string" && /^[\w.~:@+-]{1,100}$/.test(id);
 
-async function makeBackup(store) {
+// shown: also what comes from my-data.js, so the file is complete anywhere, even in a copy of the app without that data
+async function makeBackup(store, shown = false) {
   const [targets, foods, folders, meals, days, tried, slots, reasons] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays(), store.one("tried"), store.one("slots"), store.one("reasons")]);
-  return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [], slots: slots.list || [], reasons: reasons.list || [] });
+  if (!shown) return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [], slots: slots.list || [], reasons: reasons.list || [] });
+  const all = (kind, list) => withMine(kind, list, { gone: true });
+  return tidyBackup({ targets: ownTargets(targets), foods: all("foods", foods), folders: all("folders", folders), meals: all("meals", meals), days,
+    tried: all("tried", tried.list || []), slots: ownNames(slots, SLOTS, MINE.slots), reasons: ownNames(reasons, REASONS, MINE.reasons) });
 }
 function tidyBackup({ saved, targets, foods, folders, meals, days, tried, slots, reasons }) {
   const records = (list, kind) => (Array.isArray(list) ? list : []).map((o) => ({ from: o, o: only(o, kind) }));
   const kept = (list, kind) => records(list, kind).filter(({ o }) => goodId(o.id) && o.name);
   const eaten = (list, kind) => records(list, kind).map(({ o }) => o).filter((o) => o.name && o.amount > 0).map((o) => ({ ...o, unit: /^(g|tsp|tbsp)$/.test(o.unit) ? o.unit : "serving" }));
-  const categories = kept(slots, "slots").map(({ o }) => o), known = new Set([...SLOTS, ...categories].map((s) => s.id));
+  const categories = kept(slots, "slots").map(({ o }) => o), known = new Set([...SLOTS, ...MINE.slots, ...categories].map((s) => s.id));
   return {
     ...BACKUP, saved: typeof saved === "string" ? saved : new Date().toISOString(),
     targets: only(targets, "targets"),
@@ -200,7 +205,7 @@ async function restoreBackup(store, data, replace) {
       const same = mine.find((m) => fold(m.name) === fold(s.name));
       if (same) become[s.id] = same.id; else list.push(s);
     }
-    if (replace || list.length) await store.putOne(name, { list });
+    if (replace || list.length) await store.putOne(name, { list, ...overMine(name) });
   }
   const daysHere = new Map(now.days.map((d) => [d.date, d])), days = [];
   for (const day of data.days) {

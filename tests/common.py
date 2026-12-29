@@ -27,10 +27,10 @@ def serve(folder):
     return f"http://127.0.0.1:{server.server_port}/"
 
 
-def my_foods(ctx, *foods):
-    """Gives the app these foods instead of the real my-foods.js, so changing that file never breaks a test. Returns the list, which can be changed before a reload."""
-    now = list(foods)
-    ctx.route("**/my-foods.js", lambda route: route.fulfill(content_type="text/javascript", body="const MY_FOODS = " + json.dumps(now) + ";"))
+def my_data(ctx, *foods, **rest):
+    """Gives the app this instead of the real my-data.js, so changing that file never breaks a test. Returns it, to be changed before a reload."""
+    now = json.loads(json.dumps({"foods": foods, **rest}))  # its own copy, so changing it doesn't reach the next test
+    ctx.route("**/my-data.js", lambda route: route.fulfill(content_type="text/javascript", body="const MY_DATA = " + json.dumps(now) + ";"))
     return now
 
 

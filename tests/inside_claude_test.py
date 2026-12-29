@@ -1,14 +1,14 @@
 """The copy that runs inside Claude: a long session, the way a person would use it, checking what's shown and what's saved.
 Claude's own services are replaced by claude_mock.js. Run it from anywhere: python3 tests/inside_claude_test.py"""
 import re
-from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_foods, ok, serve
+from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_data, ok, serve
 
 LABEL = str(SHOTS / "label.jpg")
 
 with chrome() as b:
     ctx = b.new_context(**PHONE, service_workers="block")
     ctx.add_init_script((ROOT / "tests" / "claude_mock.js").read_text())
-    my_foods(ctx)
+    my_data(ctx)
     pg = ctx.new_page()
     listen(pg)
     pg.goto(serve(ROOT))

@@ -2,7 +2,7 @@
 Open Food Facts and the AI companies are replaced by stand-ins, so nothing here uses the internet or costs anything.
 Run it from anywhere: python3 tests/phone_test.py"""
 import base64, hashlib, json, re, subprocess, urllib.parse
-from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_foods, ok, serve
+from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_data, ok, serve
 from PIL import Image
 
 ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
@@ -77,15 +77,15 @@ class Internet:
 with chrome() as b:
     site = serve(ROOT)
 
-    def phone(mine=(), **more):
+    def phone(mine=(), data=None, **more):
         """A phone that has never opened the app."""
         ctx = b.new_context(**PHONE, user_agent=ANDROID, service_workers="block", permissions=["clipboard-read", "clipboard-write", "camera"], **more)
         ctx.add_init_script(READER)
         net, page = Internet(ctx), ctx.new_page()
-        ctx.mine = my_foods(ctx, *mine)
+        ctx.mine = my_data(ctx, *mine, **(data or {}))
         listen(page)
         page.goto(site)
-        page.wait_for_selector("#add-lunch")
+        page.wait_for_selector("#diary section.meal")
         page.wait_for_timeout(250)
         return ctx, net, page
 
@@ -230,26 +230,26 @@ with chrome() as b:
     pg.click("#ai-app"); pause(); pg.fill("#g-kcal", "2000"); pg.click("#t-foods"); pause(); pg.fill("#lib-q", "pad thai"); pause(150); look("hand-over", ["#l-ask"], "hand-b"); ctx.close()
 
     # ---------- the amount is exact: a 300 g food changed to 50 g ----------
-    ctx, net, pg = phone(); pg.click("#hello-new"); pause(); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Kumara", shop="Foodie", serving="300 g", kcal="244", protein="4", carbs="61", fat="0.6").items()]; pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
-    ok("says where you buy it", "Foodie" in sheet() and food("Kumara")["shop"] == "Foodie", sheet())
+    ctx, net, pg = phone(); pg.click("#hello-new"); pause(); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Kumara", shop="CornerShop", serving="300 g", kcal="244", protein="4", carbs="61", fat="0.6").items()]; pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
+    ok("says where you buy it", "CornerShop" in sheet() and food("Kumara")["shop"] == "CornerShop", sheet())
     ok("a weighed food opens in grams, not servings", pg.input_value("#amt") == "300" and pg.locator(".seg [value=serving]").count() == 0 and pg.inner_text("#n-kcal") == "244", (pg.input_value("#amt"), pg.inner_text("#n-kcal")))
     pg.fill("#amt", "50"); shot("18-exact"); ok("typing 50 is 50 g", pg.inner_text("#n-kcal") == "40.7", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
     ok("food, breakfast to dinner and day agree", kcal() == "40.7" and pg.inner_text("section.meal h2 b") == "40.7" and pg.inner_text("#diary .row b") == "40.7", kcal())
     pg.locator("#diary .row", has_text="Kumara").click(); pause(); ok("opens again on 50 g", pg.input_value("#amt") == "50"); pg.fill("#amt", "120"); pg.click("#a-go"); pause(); ok("changing it changes every total", kcal() == "97.6" and pg.inner_text("section.meal h2 b") == "97.6", kcal())
     entry = saved("days")[0]["entries"][0]; ok("what's kept is exact", entry["amount"] == 120 and entry["unit"] == "g" and entry["kcal"] == 244 and entry["grams"] == 300, entry)
-    before = saved("foods")[0]; pg.click("#add-snacks"); pause(); pg.fill("#add-q", "foodie"); pause(150); pg.locator("#add-found .row", has_text="300 g").click(); pause(150); first = pg.input_value("#amt"); pg.fill("#amt", "2"); pg.click("#a-go"); pause(); after, tiny = saved("foods")[0], saved("days")[0]["entries"][-1]
+    before = saved("foods")[0]; pg.click("#add-snacks"); pause(); pg.fill("#add-q", "cornershop"); pause(150); pg.locator("#add-found .row", has_text="300 g").click(); pause(150); first = pg.input_value("#amt"); pg.fill("#amt", "2"); pg.click("#a-go"); pause(); after, tiny = saved("foods")[0], saved("days")[0]["entries"][-1]
     ok("logging 2 g leaves the 300 g food as it was", first == "300" and {**before, "used": 0} == {**after, "used": 0} and after["grams"] == 300 and after["kcal"] == 244 and tiny["amount"] == 2 and kcal() == "99.2", (first, after, tiny, kcal()))
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "kumara"); pause(150); pg.locator("#add-found .row", has_text="300 g").click(); pause(150); ok("and it opens on 300 g next time", pg.input_value("#amt") == "300" and pg.inner_text("#n-kcal") == "244"); pg.click("#sh-x"); pause(); pg.locator("#diary .row", has_text="2 g").click(); pause(); pg.click("[data-do=amountRemove]"); pause()
     pg.click("#t-foods"); pause(); pg.click("#t-add"); pause(); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Rice bowl", serving="1 bowl (300 g)", kcal="244").items()]; pg.click("[data-do=saveForm]"); pause(); pg.click("#t-diary"); pause()
     pg.click("#add-dinner"); pause(); pg.fill("#add-q", "rice bowl"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.locator(".seg label", has_text="grams").click(); pg.fill("#amt", "50"); pg.locator(".seg label", has_text="bowl").click()
     ok("switching units keeps 50 g exactly", pg.input_value("#amt") == "0.17" and pg.inner_text("#n-kcal") == "40.7", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause(); ok("and logs it exactly", abs(saved("days")[0]["entries"][-1]["amount"] * 300 - 50) < 0.001 and kcal() == "138.3", (saved("days")[0]["entries"][-1]["amount"], kcal())); ctx.close()
 
-    # ---------- your own foods, changed by an AI in my-foods.js: the phone follows, and the diary doesn't move ----------
-    shake = dict(id="shake", name="Test shake, Vanilla", brand="Gym", shop="Costco", serving="1 scoop", grams=30, kcal=120, protein=25, carbs=2, fat=1)
-    ctx, net, pg = phone([shake]); again = lambda **new: (ctx.mine.__setitem__(0, {**ctx.mine[0], **new}), pg.reload(), pg.wait_for_selector("#add-lunch"), pause(400))
+    # ---------- your own foods, changed by an AI in my-data.js: the phone follows, and the diary doesn't move ----------
+    shake = dict(id="shake", name="Test shake, Vanilla", brand="Gym", shop="MegaMart", serving="1 scoop", grams=30, kcal=120, protein=25, carbs=2, fat=1)
+    ctx, net, pg = phone([shake]); again = lambda **new: (ctx.mine["foods"].__setitem__(0, {**ctx.mine["foods"][0], **new}), pg.reload(), pg.wait_for_selector("#add-lunch"), pause(400))
     listed = lambda: (pg.click("#t-foods"), pause(150), pg.fill("#lib-q", "test shake"), pause(150), pg.locator("#lib-found .row", has_text="Test shake").all_inner_texts())[-1]
     tops = lambda box: pg.locator(f"{box} h3").all_inner_texts(); listed(); ok("the numbers have a heading", tops("#lib-found")[0] == "Yours\nCalories", tops("#lib-found")); pg.click("#t-diary"); pause()
-    ok("a first-time phone still says hello", pg.is_visible("#hello-new")); ok("your own food is ready to use", "Costco" in listed()[0] and listed()[0].endswith("120"), listed())
+    ok("a first-time phone still says hello", pg.is_visible("#hello-new")); ok("your own food is ready to use", "MegaMart" in listed()[0] and listed()[0].endswith("120"), listed())
     pg.click("#t-diary"); pause(); pg.click("#add-lunch"); pause(); pg.fill("#add-q", "test shake"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); ok("logged", kcal() == "120")
     pg.click("[data-do=add][data-slot=dinner]"); pause(); pg.fill("#add-q", ""); pause(150); pg.locator("[name=add-kind][value=meal]").check(force=True); pause(150); pg.click("#a-newmeal"); pause(150); pg.fill("#m-name", "After gym"); pg.click("[data-do=addItem]"); pause(150); pg.fill("#add-q", "test shake"); pause(150); pg.click("#add-found [data-do=quick]"); pg.click("#sh-back"); pause(150); pg.click("[data-do=saveMeal]"); pause(); pg.click("#sh-x") if pg.is_visible("#sh-x") else None; pause()
     again(kcal=130); ok("a new number reaches the list, and the diary keeps its own", listed()[0].endswith("130") and (pg.click("#t-diary"), pause(), kcal())[-1] == "120")
@@ -295,7 +295,7 @@ with chrome() as b:
     ctx, net, pg = phone([dict(shake, source="https://www.example.com/label")]); pg.click("#add-lunch"); pause(); pg.fill("#add-q", "test shake"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause()
     form = lambda: (pg.click("#t-foods"), pause(150), pg.fill("#lib-q", "shake"), pause(150), pg.locator("#lib-found .row", has_text="shake").first.click(), pause(150)); form()
     pg.click("#f-relink"); ok("the web link can be changed", pg.evaluate("document.activeElement.id") == "f-source" and pg.input_value("#f-source") == "https://www.example.com/label"); shot("26-link"); pg.fill("#f-source", "nonsense"); pg.click("[data-do=saveForm]"); ok("a wrong link is explained", "web link" in pg.inner_text("#f-err"))
-    new = dict(name="My shake", brand="Mine", shop="Foodie", serving="2 scoops", grams="50", start="3", kcal="200", protein="40", carbs="3", fat="2", fibre="1", sugar="2", satfat="0.5", sodium="150", barcode="9400550619126", source="other.example.org/new", spoon="8"); [pg.fill(f"#f-{k}", v) for k, v in new.items()]; pg.select_option("#f-measure", "ml"); pg.fill("#f-spoon", "8"); pg.click("[data-do=saveForm]"); pause()
+    new = dict(name="My shake", brand="Mine", shop="CornerShop", serving="2 scoops", grams="50", start="3", kcal="200", protein="40", carbs="3", fat="2", fibre="1", sugar="2", satfat="0.5", sodium="150", barcode="9400550619126", source="other.example.org/new", spoon="8"); [pg.fill(f"#f-{k}", v) for k, v in new.items()]; pg.select_option("#f-measure", "ml"); pg.fill("#f-spoon", "8"); pg.click("[data-do=saveForm]"); pause()
     got = next(f for f in saved("foods") if f["name"] == "My shake"); ok("every detail of a food", {k: str(got[k]) for k in new} == {**new, "source": "https://other.example.org/new"} and got["liquid"] is True, got)
     form(); pg.click("summary"); pg.fill("#f-source", ""); pg.click("[data-do=saveForm]"); pause(); ok("and a link can be removed", "source" not in next(f for f in saved("foods") if f["name"] == "My shake"))
     pg.click("#t-diary"); pause(); ok("the day keeps what was logged", kcal() == "120"); pg.locator("#diary .row", has_text="Test shake").click(); pause(); pg.click("[data-do=editFood]"); pause(); pg.fill("#f-kcal", "210"); pg.click("[data-do=saveForm]"); pause(); pg.click("#toast button"); pause(); ok("unless you ask for the new numbers", kcal() == "126" and "My shake" in pg.inner_text("#diary"), (kcal(), pg.inner_text("#diary")))
@@ -304,13 +304,44 @@ with chrome() as b:
     ok("your own reasons, and the note is as you left it", pg.input_value("#y-name") == "Fizzy drink" and pg.input_value("#y-barcode") == "9400550619126" and pg.is_checked("[name=why][value=other]") and [x for x in pg.locator(".seg label").all_inner_texts()][3:] == ["Tastes bad", "Makes me bloated", "Makes me gassy", "Other", "Too sweet"], pg.locator(".seg label").all_inner_texts())
     pg.locator(".seg label", has_text="Too sweet").click(); pg.click("[data-do=saveTried]"); pause(); pg.fill("#tr-q", "too sweet"); pause(150); ok("and found by them", "Fizzy drink" in pg.inner_text("#tr-found") and "Other, Too sweet" in pg.inner_text("#tr-found"), pg.inner_text("#tr-found")); ctx.close()
 
+    # ---------- the rest of the owner's data in my-data.js: an AI can change all of it, and so can the app ----------
+    own = dict(folders=[dict(id="gym", name="Gym days")], meals=[dict(id="after", name="After gym", folder="gym", items=[["shake", "2 servings"], ["usda-1105314", "50 g"]])], targets=dict(kcal=1800, protein=150),
+               tried=[dict(id="mint", name="Mint bar", brand="Gym", again="no", why="flavour", note="Like toothpaste", at="2026-12-01")], slots=[dict(id="breakfast", name="Breakfast"), dict(id="protein", name="Protein time"), dict(id="dinner", name="Dinner")])
+    ctx, net, pg = phone([shake], own); again = lambda: (pg.reload(), pg.wait_for_selector("#diary section.meal"), pause(400)); heads = lambda: [h.split("\n")[0] for h in pg.locator("#diary section.meal h2").all_inner_texts()]
+    find = lambda tab, box, q: (pg.click(f"#t-{tab}"), pause(150), pg.fill(box, q), pause(150)); meal = lambda: (find("foods", "#lib-q", "after gym"), pg.locator("#lib-found .row", has_text="After gym").all_inner_texts())[-1]
+    ok("targets and categories from the file", heads() == ["Breakfast", "Protein time", "Dinner"] and "of 1,800" in pg.inner_text(".big"), heads()); ok("a meal from the file adds up", len(meal()) == 1 and meal()[0].startswith("After gym\nGym days") and meal()[0].endswith("288.5"), meal())
+    find("tried", "#tr-q", "mint"); ok("and a note", "Don't buy again · Bad flavour" in pg.inner_text("#tr-found") and "toothpaste" in pg.inner_text("#tr-found"))
+    pg.locator("#tr-found .row", has_text="Mint").first.click(); pause(150); pg.locator(".seg label", has_text="Not sure").click(); pg.click("[data-do=saveTried]"); pause(); pg.click("#t-settings"); pause(); pg.fill("#g-kcal", "1900"); pg.press("#g-kcal", "Tab"); pause(); pg.click("#s-slots"); pause(); pg.click("#s-add"); pg.locator(".names input").nth(3).fill("Supper"); pg.click("[data-do=saveNames]"); pause()
+    meal(); pg.locator("#lib-found .row", has_text="After gym").click(); pause(150); pg.fill("#m-name", "After gym, big"); pg.click("[data-do=saveMeal]"); pause(); again(); pg.click("#t-diary"); pause()
+    ok("what the app changes stays", heads() == ["Breakfast", "Protein time", "Dinner", "Supper"] and "of 1,900" in pg.inner_text(".big") and "big" in meal()[0] and (find("tried", "#tr-q", "mint"), "Not sure" in pg.inner_text("#tr-found"))[-1])
+    ctx.mine["foods"][0]["kcal"] = 130; again(); ok("a food's new number reaches your version of a meal", "big" in meal()[0] and meal()[0].endswith("308.5"), meal())
+    ctx.mine["targets"]["kcal"] = 2000; ctx.mine["tried"][0]["again"] = "yes"; ctx.mine["meals"][0]["name"] = "After the gym"; ctx.mine["slots"][1]["name"] = "Protein snack"; again(); pg.click("#t-diary"); pause()
+    ok("a later change in the file wins", heads() == ["Breakfast", "Protein snack", "Dinner", "Supper"] and "of 2,000" in pg.inner_text(".big") and (find("tried", "#tr-q", "mint"), "Buy again" in pg.inner_text("#tr-found"))[-1])
+    pg.locator("#tr-found .row", has_text="Mint").first.click(); pause(150); pg.click("[data-do=deleteTried]"); pause(); find("foods", "#lib-q", "after the gym"); pg.locator("#lib-found .row", has_text="After the gym").click(); pause(150); pg.click("[data-do=deleteMeal]"); pause(); ctx.mine["tried"][0]["again"] = "maybe"; again()
+    ok("deleted stays deleted", (find("tried", "#tr-q", "mint"), pg.locator("#tr-found [data-do=editTried]").count())[-1] == 0 and (find("foods", "#lib-q", "after the gym"), pg.locator("#lib-found .row", has_text="After the gym").count())[-1] == 0)
+    pg.click("#t-settings"); pause(); pg.click("#d-backup"); pg.wait_for_selector("#b-copy"); pg.click("#b-copy"); pause(); copied = pg.evaluate("navigator.clipboard.readText()"); pg.click("#sh-x"); pause()
+    ctx2, net2, new = phone(); new.click("#hello-restore"); new.fill("#b-paste", copied); new.wait_for_selector("[data-do=restoreAdd]"); new.click("[data-do=restoreAdd]"); new.wait_for_timeout(600); new.click("#t-foods"); new.wait_for_timeout(200); new.locator("[name=lib-kind][value=food]").check(force=True); new.wait_for_timeout(150)
+    ok("a backup carries it all to a blank copy of the app", "Test shake" in new.inner_text("#lib-found") and (new.click("#t-diary"), new.wait_for_timeout(300), "Protein snack" in new.inner_text("#diary") and "of 2,000" in new.inner_text(".big"))[-1], new.inner_text("body")[:300]); ctx2.close(); ctx.close()
+
+    # ---------- sharing a food or a meal as a code or a link ----------
+    ctx, net, pg = phone([dict(shake, opens="40 g", barcode="9400550619126", spoon=8)]); find("foods", "#lib-q", "test shake"); pg.locator("#lib-found .row", has_text="Test shake").click(); pause(150); pg.click("#f-share"); pause(); shot("28-share"); code = pg.input_value("#s-text"); pg.click("#s-link"); pause(); link = pg.evaluate("navigator.clipboard.readText()")
+    ok("a short code, and a link with it", code.startswith("FL1-") and len(code) < 160 and link == pg.url.split("#")[0] + "#" + code, (len(code), link)); pg.click("[data-do=sendShare]"); pause(); sent = pg.evaluate("window.__shared.text"); ok("the message says what it is", "Test shake, Vanilla: 120 kcal" in sent and link in sent, sent)
+    pg.click("#sh-back"); pause(); ok("Back is the food again", pg.input_value("#f-name") == "Test shake, Vanilla"); pg.click("#sh-x"); pause()
+    pg.click("#t-diary"); pause(); pg.click("#add-lunch"); pause(); pg.locator("[name=add-kind][value=meal]").check(force=True); pause(150); pg.click("#a-newmeal"); pause(150); pg.fill("#m-name", "Gym lunch"); pg.click("[data-do=addItem]"); pause(150); pg.fill("#add-q", "test shake"); pause(150); pg.click("#add-found [data-do=quick]"); pg.fill("#add-q", "banana"); pause(150); pg.click("#add-found [data-do=quick]"); pg.click("#sh-back"); pause(150); pg.click("#m-share"); pause(); meal_code = pg.input_value("#s-text"); pg.click("#sh-back"); pause(); pg.click("[data-do=saveMeal]"); pause(); ctx.close()
+    ctx, net, pg = phone(); pg.goto("about:blank"); pg.goto(site + "#" + code); pg.wait_for_selector("#f-name"); pause()
+    ok("the link opens the food on another phone", [pg.input_value(f"#f-{k}") for k in ("name", "brand", "shop", "serving", "grams", "kcal", "protein", "start", "spoon", "barcode")] == ["Test shake, Vanilla", "Gym", "MegaMart", "1 scoop", "30", "120", "25", "40", "8", "9400550619126"] and "#" not in pg.url, pg.url); pg.click("[data-do=saveForm]"); pause(); pg.goto(site + "#" + code); pg.wait_for_selector("#f-name"); ok("and in an app that was already open", "already have this one" in sheet()); pg.click("#sh-x"); pause()
+    pg.click("#t-add"); pause(); pg.click("#new-paste"); pause(); pg.fill("#paste", code[:-9]); pg.click("[data-do=readPaste]") if not pg.is_visible("#paste-err") else None; ok("a code that was cut off is explained", "isn't complete" in pg.inner_text("#paste-err"), pg.inner_text("#paste-err")); pg.fill("#paste", f"Try this one! {code}."); pg.wait_for_selector("#f-name"); ok("a pasted code works too, and says you have it", "already have this one, with the same numbers" in sheet(), sheet()); pg.click("#sh-x"); pause()
+    pg.click("#t-foods"); pause(); pg.fill("#lib-q", "test shake"); pause(150); pg.locator("#lib-found .row", has_text="Test shake").click(); pause(150); pg.fill("#f-kcal", "125"); pg.click("[data-do=saveForm]"); pause(); pg.fill("#lib-q", meal_code); pg.wait_for_selector("#r-go"); shot("29-shared-meal")
+    ok("a meal comes with its foods and amounts", "2 foods found" in pg.inner_text("#sh-t") and pg.is_checked("#together") and pg.input_value("#r-name") == "Gym lunch" and "40 g · 160 kcal" in sheet(), sheet()); pg.click("#r-go"); pause()
+    ok("your own food keeps your numbers", next(f for f in saved("foods") if f["name"].startswith("Test"))["kcal"] == 125 and [i["amount"] for i in saved("meals")[0]["items"]] == [40, 1] and len(saved("foods")) == 2, (saved("meals"), len(saved("foods")))); ok("nothing went over the internet", net.asked == [], net.asked); ctx.close()
+
     # ---------- products you've tried, and whether to buy them again ----------
     ctx, net, pg = phone([shake]); pg.click("#t-tried"); pause(); shot("19-tried-empty"); ok("says what it's for", "makes me bloated" in pg.inner_text("#tr-found") and pg.inner_text("#t-add") == "Add")
     pg.click("#t-add"); pause(); ok("starts on don't buy again", pg.input_value("[name=again]:checked") == "no"); pg.click("[data-do=saveTried]"); ok("a name is needed", pg.is_visible("#y-err"))
-    pg.fill("#y-name", "Protein bar, Mint"); pg.fill("#y-brand", "Gym"); pg.fill("#y-shop", "Foodie"); pg.locator(".seg label", has_text="Bad flavour").click(); pg.locator(".seg label", has_text="bloated").click(); pg.fill("#y-note", "Tastes like <b>toothpaste</b>"); shot("20-tried-form"); pg.click("[data-do=saveTried]"); pause()
-    note = lambda: pg.inner_text("#tr-found"); ok("the note is listed", all(x in note() for x in ("Protein bar, Mint", "Gym · Foodie", "Don't buy again · Bad flavour, Makes me bloated", "<b>toothpaste</b>")), note())
+    pg.fill("#y-name", "Protein bar, Mint"); pg.fill("#y-brand", "Gym"); pg.fill("#y-shop", "CornerShop"); pg.locator(".seg label", has_text="Bad flavour").click(); pg.locator(".seg label", has_text="bloated").click(); pg.fill("#y-note", "Tastes like <b>toothpaste</b>"); shot("20-tried-form"); pg.click("[data-do=saveTried]"); pause()
+    note = lambda: pg.inner_text("#tr-found"); ok("the note is listed", all(x in note() for x in ("Protein bar, Mint", "Gym · CornerShop", "Don't buy again · Bad flavour, Makes me bloated", "<b>toothpaste</b>")), note())
     pg.fill("#tr-q", "bloated"); pause(150); ok("found by its problem", "Mint" in note()); pg.fill("#tr-q", "bar choc"); pause(150); ok("another flavour isn't noted", "no note" in note() and "Add “bar choc”" in note(), note())
-    pg.fill("#tr-q", "shake"); pause(150); pg.locator("#tr-found [data-do=noteFood]").click(); pause(); ok("one of your foods is filled in", [pg.input_value(f"#y-{k}") for k in ("name", "brand", "shop")] == ["Test shake, Vanilla", "Gym", "Costco"]); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
+    pg.fill("#tr-q", "shake"); pause(150); pg.locator("#tr-found [data-do=noteFood]").click(); pause(); ok("one of your foods is filled in", [pg.input_value(f"#y-{k}") for k in ("name", "brand", "shop")] == ["Test shake, Vanilla", "Gym", "MegaMart"]); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
     pg.fill("#tr-q", ""); pg.click("#tr-scan"); pause(400); pg.evaluate("window.__barcode = '3017620422003'"); pg.wait_for_selector("#y-name"); ok("scanning fills in the name", pg.input_value("#y-name") == "Nutella" and pg.input_value("#y-brand") == "Ferrero"); pg.locator(".seg label", has_text="Not sure").click(); pg.click("[data-do=saveTried]"); pause(); shot("21-tried")
     pg.click("#tr-scan"); pg.wait_for_selector("#y-name"); ok("scanning it again opens your note", pg.inner_text("#sh-t") == "Your note" and pg.input_value("[name=again]:checked") == "maybe"); pg.click("#sh-x"); pause(); pg.evaluate("window.__barcode = null")
     net.off = True; pg.click("#tr-scan"); pause(300); pg.fill("#code", "9400550619126"); pg.click("[data-do=typedCode]"); pg.wait_for_selector("#y-name"); ok("with no connection you can still type it", pg.input_value("#y-name") == ""); pg.click("#sh-x"); pause(); net.off = False
@@ -321,18 +352,18 @@ with chrome() as b:
     pg.click("#t-tried"); pause(); pg.locator("#tr-found .row", has_text="Mint").click(); pause(); pg.click("[data-do=deleteTried]"); pause(); ok("deleted, with a way back", "Mint" not in note()); pg.click("#toast button"); pause(); ok("undone", "Mint" in note())
     pg.set_viewport_size({"width": 320, "height": 640}); pause(); shot("small-tried"); ok("four tabs fit a small phone", pg.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0 and pg.evaluate("[...document.querySelectorAll('#tabs button')].every((b) => b.scrollWidth <= b.clientWidth)")); ctx.close()
 
-    ctx, net, pg = phone([shake, dict(shake, id="shake-2", name="Test shake, Mocha", shop="Foodie")]); pg.click("#t-tried"); pause(); pg.click("#t-add"); pause(); pg.locator(".seg label", has_text="gassy").click(); pg.type("#y-name", "mocha"); pause(150); shot("24-tried-offer")
-    ok("typing a name offers your foods", pg.locator("#y-found .row").all_inner_texts() == ["Test shake, Mocha\nGym · Foodie"], pg.inner_text("#y-found")); pg.locator("#y-found .row").click(); ok("which fills in the rest and keeps your ticks", [pg.input_value(f"#y-{k}") for k in ("name", "brand", "shop")] == ["Test shake, Mocha", "Gym", "Foodie"] and pg.is_checked("[name=why][value=gassy]") and pg.locator("#y-found .row").count() == 0)
+    ctx, net, pg = phone([shake, dict(shake, id="shake-2", name="Test shake, Mocha", shop="CornerShop")]); pg.click("#t-tried"); pause(); pg.click("#t-add"); pause(); pg.locator(".seg label", has_text="gassy").click(); pg.type("#y-name", "mocha"); pause(150); shot("24-tried-offer")
+    ok("typing a name offers your foods", pg.locator("#y-found .row").all_inner_texts() == ["Test shake, Mocha\nGym · CornerShop"], pg.inner_text("#y-found")); pg.locator("#y-found .row").click(); ok("which fills in the rest and keeps your ticks", [pg.input_value(f"#y-{k}") for k in ("name", "brand", "shop")] == ["Test shake, Mocha", "Gym", "CornerShop"] and pg.is_checked("[name=why][value=gassy]") and pg.locator("#y-found .row").count() == 0)
     pg.click("[data-do=saveTried]"); pause(); pg.click("#t-foods"); pause(); pg.fill("#lib-q", "test shake"); pause(150); ok("only that flavour is flagged", ["Don't" in x for x in sorted(pg.locator("#lib-found .row").all_inner_texts())] == [True, False], pg.inner_text("#lib-found"))
     pg.click("#t-tried"); pause(); pg.click("#t-add"); pause(); pg.type("#y-name", "mocha"); pause(150); pg.locator("#y-found .row").click(); pause(); ok("a food you already noted opens its note", pg.inner_text("#sh-t") == "Your note" and pg.is_checked("[name=why][value=gassy]")); ctx.close()
 
     # ---------- opened straight from the folder, with no web server: how the owner tries a change on a computer ----------
-    ctx = b.new_context(**PHONE); my_foods(ctx); pg = ctx.new_page(); listen(pg); pg.goto((ROOT / "index.html").as_uri()); pg.wait_for_selector("#add-lunch"); pause()
+    ctx = b.new_context(**PHONE); my_data(ctx); pg = ctx.new_page(); listen(pg); pg.goto((ROOT / "index.html").as_uri()); pg.wait_for_selector("#add-lunch"); pause()
     pg.click("#add-lunch"); pause(); pg.fill("#add-q", "banana"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); pg.reload(); pg.wait_for_selector("#add-lunch"); pause(400)
     ok("opens from the folder and keeps its diary", kcal() == "111.6" and pg.evaluate("document.fonts.check('700 16px Archivo')"), kcal()); ctx.close()
 
     # ---------- kept on the phone: opens with no connection, and notices a new version ----------
-    build = lambda version: subprocess.run(["sh", "tools/make_site.sh", version], cwd=ROOT, check=True, capture_output=True) and (ROOT / "_site" / "my-foods.js").write_text("const MY_FOODS = [];")
+    build = lambda version: subprocess.run(["sh", "tools/make_site.sh", version], cwd=ROOT, check=True, capture_output=True) and (ROOT / "_site" / "my-data.js").write_text("const MY_DATA = {};")
     build("test-1"); listed = set(re.search(r"const FILES = \[(.*?)\]", (ROOT / "sw.js").read_text(), re.S)[1].replace('"', "").replace("./", "index.html").split(", "))
     needed = {f.relative_to(ROOT / "_site").as_posix() for f in (ROOT / "_site").rglob("*") if f.is_file()} - {"sw.js", "icons/icon.svg", "icons/apple-touch-icon.png", "fonts/LICENSE.txt"}
     ok("every file the app needs is kept on the phone", listed == needed, listed ^ needed)

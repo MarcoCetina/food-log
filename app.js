@@ -2,7 +2,8 @@
 /* app.js: the screens of the food log.
      foods.js    reads and adds up food data (no screen code)
      basics.js   everyday starter foods from USDA
-     my-foods.js your own foods, built in
+     my-data.js  the owner's own foods, meals, notes and targets
+     share.js    a food or a meal as a short code or a link
      store.js    where everything is kept, what each record holds, and backups
      online.js   barcodes and Open Food Facts
      ai.js       the optional AI helper
@@ -216,18 +217,20 @@ function changeDay(date, change) {
 }
 
 const foodDoc = (f) => pick(f, [...VALUES, "barcode", "source", "shop", "start", "startIn", "used", "over"]);
-const mealDoc = (m) => ({ ...pick(m, ["name", "folder", "used"]), items: m.items });
+const mealDoc = (m) => ({ ...pick(m, ["name", "folder", "used", "over"]), items: m.items });
 const itemOf = (food, amount, unit) => ({ ...(food.id ? { food: food.id } : {}), amount, unit, ...pick(food, VALUES) });
 
+// Something from my-data.js that you change in the app remembers which version of it you changed, and one you delete is marked instead
+const fromFile = (kind, id) => MINE[kind].find((o) => o.id === id);
+const changed = (kind, doc) => { const mine = fromFile(kind, doc.id); return mine ? { ...doc, over: stamp(kind, mine) } : doc; };
+const discard = (kind, doc) => (fromFile(kind, doc.id) ? S.store.put(kind, doc.id, { ...doc, gone: true }) : S.store.remove(kind, doc.id));
 // Saves a food. The same name, brand and serving updates the one you have instead of making a copy.
 async function keepFood(food, id) {
   const old = (S.foods || []).find((f) => (id ? f.id === id : sameFood(f, food)));
   const saved = { ...old, ...food, id: id || old?.id || newId() };
   if (!id && !food.barcode) saved.barcode = old?.barcode; // reading the same food again doesn't forget its barcode or its shop
   if (!id && !food.shop) saved.shop = old?.shop;
-  const mine = MINE.find((f) => f.id === saved.id); // one of your own foods: remember which version of it you changed
-  if (mine) saved.over = stamp(mine);
-  return (await save(() => S.store.put("foods", saved.id, foodDoc(saved)))) && saved;
+  return (await save(() => S.store.put("foods", saved.id, changed("foods", { ...foodDoc(saved), id: saved.id })))) && saved;
 }
 
 function addEntries(entries, slot, text) {
@@ -296,9 +299,10 @@ function suggest() {
   const text = !kcal ? "" : typed.length < 3 ? `Just ${names}: ${show(kcal)} kcal so far.` : now === kcal ? `Your macros match: ${show(kcal)} kcal.` : `Your macros add up to ${show(kcal)} kcal.`;
   paint($("g-sum"), text && `<span>${esc(text)}</span>${now === kcal ? "" : `<button class="sec" data-do="useSum" id="g-use">Use ${show(kcal)}</button>`}`);
 }
+const putTargets = (values) => save(() => S.store.putOne("targets", { ...pick(values, TARGETS.map(([k]) => k)), ...overMine("targets") }));
 function saveTargets() {
   const keys = TARGETS.map(([k]) => k);
-  return save(() => S.store.putOne("targets", pick(Object.fromEntries(keys.map((k) => [k, num($("g-" + k).value) || null])), keys)));
+  return putTargets(Object.fromEntries(keys.map((k) => [k, num($("g-" + k).value) || null])));
 }
 
 const bar = (part) => `<span class="bar"><i style="width:${Math.min(100, Math.max(0, part * 100)).toFixed(1)}%"></i></span>`;
@@ -553,15 +557,15 @@ function live() {
 
 /* The food form: for typing in, checking what an AI read, and editing.
    onSave(food) decides what happens next. Without it, the food is saved and then after(food) runs. */
-function openForm(food, { title = "New food", id, photo, back = null, onSave, after = chooseNew } = {}) {
-  screen({ base: food, id, onSave, after });
+function openForm(food, { title = "New food", id, photo, back = null, onSave, after = chooseNew, note = "" } = {}) {
+  screen({ base: food, id, onSave, after, again: (now) => openForm(now, { title, id, photo, back, onSave, after, note }) });
   const text = (key, label, value, more = "") => `<label class="f">${label}<input id="f-${key}" value="${esc(value)}" autocomplete="off" ${more}></label>`;
   const number = (key, label, value) => text(key, label, value, 'inputmode="decimal"');
   const site = siteOf(food.source), opens = startOf(food);
   sheet(title, `${photo ? `<img class="thumb" src="${photo}" alt="The photo you chose">` : ""}
-    ${triedFlag({ ...food, id })}${food.estimated ? `<p class="flag">These numbers are estimates. Check them before you save.</p>` : ""}
+    ${note ? `<p class="flag">${esc(note)}</p>` : ""}${triedFlag({ ...food, id })}${food.estimated ? `<p class="flag">These numbers are estimates. Check them before you save.</p>` : ""}
     ${site ? `<p class="flag">Found on <a href="${esc(food.source)}" target="_blank" rel="noopener">${esc(site.replace(/^world\./, ""))}</a>. Check it against the label. <button class="txt" data-do="editSource" id="f-relink">Change link</button></p>` : ""}
-    ${text("name", "Name", food.name)}${text("brand", "Brand, if any", food.brand)}${text("shop", "Bought at, if you like", food.shop, 'placeholder="Costco"')}
+    ${text("name", "Name", food.name)}${text("brand", "Brand, if any", food.brand)}${text("shop", "Bought at, if you like", food.shop, 'placeholder="Supermarket"')}
     ${text("serving", "One serving is", food.serving, 'placeholder="1 slice"')}
     <div class="two">${number("grams", "Size of that serving", food.grams)}<label class="f">In<select id="f-measure"><option value="g">grams</option><option value="ml"${weightUnit({ serving: "", ...food }) === "ml" ? " selected" : ""}>ml</option></select></label></div>
     <div class="two">${number("start", "Opens at", opens.amount)}<label class="f">In<select id="f-startin"><option value="${opens.unit}"></option></select></label></div>
@@ -573,6 +577,7 @@ function openForm(food, { title = "New food", id, photo, back = null, onSave, af
     <button class="sec" data-do="askSpoon" id="f-ask">Check with ${S.ai?.name || "AI"}</button>
     <details><summary>More details</summary><div class="two">${number("fibre", "Fibre, g", food.fibre)}${number("sugar", "Sugar, g", food.sugar)}${number("satfat", "Saturated fat, g", food.satfat)}${number("sodium", "Sodium, mg", food.sodium)}</div>
       ${text("barcode", "Barcode", food.barcode, 'inputmode="numeric"')}${text("source", "Web link, where the numbers are from", food.source, 'inputmode="url" placeholder="https://"')}</details>
+    ${id || food.basic ? `<p style="padding-top:12px"><button class="txt" data-do="shareFood" id="f-share">Share this food</button></p>` : ""}
     <p class="err" id="f-err" role="alert" hidden></p>`,
   `<button class="pri" data-do="saveForm">${onSave ? "Done" : "Save"}</button>${id ? `<button class="txt bad" data-do="deleteFood">Delete</button>` : ""}`, back);
   $("f-start").dataset.auto = food.start ? "" : "1";
@@ -646,7 +651,7 @@ function openMeal() {
     <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">New folder…</option></select></label>
     <h3 class="lab">Foods</h3>${draft.items.length ? `<p class="live"><b>${show(sum.kcal)}</b>kcal</p><dl class="mini">${macroCells(sum)}</dl>` : `<p>Add everything that goes into this meal.</p>`}
     <ul style="padding-top:8px">${draft.items.map((e, i) => `<li><button class="row" data-do="item" data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
-    <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button></div>
+    <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
     <p class="err" id="m-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveMeal">Save meal</button>${draft.id ? `<button class="txt bad" data-do="deleteMeal">Delete</button>` : ""}`, origin);
 }
 function makeMeal(draft) {
@@ -661,7 +666,7 @@ const LISTS = {
   slots: { title: "Eating categories", first: SLOTS, hint: "Protein snack", add: "Add a category", note: "A new name also shows on past days. Removing a category keeps everything you've logged in it." },
   reasons: { title: "Reasons", first: REASONS, hint: "Too sweet", add: "Add a reason", note: "A new name also shows in your earlier notes. Removing a reason keeps it on the notes that have it." },
 };
-const listOr = (kind, list) => (list?.some((s) => !s.gone) ? list : LISTS[kind].first);
+const namesFor = (kind, saved) => { const list = ownNames(saved, LISTS[kind].first, MINE[kind]); return list.some((s) => !s.gone) ? list : LISTS[kind].first; };
 function openNames(kind, names, back = null) {
   screen({ names, kind });
   const live = names.filter((s) => !s.gone), { title, hint, add, note } = LISTS[kind];
@@ -742,6 +747,43 @@ function openFound(q, found) {
   screen({ q, found });
   const row = (f) => `<li><button class="row" data-do="onlineFood" data-code="${esc(f.code)}"><span>${esc(f.name)}<small>${esc(f.about)}</small></span>${ICON.right}</button></li>`;
   sheet(`“${q}” online`, `<p>From Open Food Facts, a free database anyone can add to.</p><ul style="padding-top:12px">${found.map(row).join("")}</ul>`, "", toList());
+}
+
+/* ---------- Sharing a food or a meal: see share.js ---------- */
+const ON_WEB = /^https?:$/.test(location.protocol); // opened from a folder, there is no address to send
+function openShare(title, items, meal, back) {
+  const code = makeCode(items, meal), sum = total(items.map(({ food, ...at }) => ({ ...food, ...at }))), link = ON_WEB ? `${location.origin}${location.pathname}#${code}` : "";
+  const text = `${title}: ${show(sum.kcal)} kcal, protein ${show(sum.protein)} g, carbs ${show(sum.carbs)} g, fat ${show(sum.fat)} g${meal ? "" : ` in ${servingText(items[0].food)}`}\n${link || code}`;
+  screen({ code: "", share: { text, link, code } });
+  sheet(`Share ${title}`, `<p>Whoever opens the link, or pastes the code into their own food log, gets ${meal ? "this meal and its foods" : "all its details"}. Nothing else of yours is in it.</p>
+    <div class="new">${navigator.share ? `<button class="pri" data-do="sendShare">Send it to someone</button>` : ""}
+    ${link ? `<button class="sec" data-do="copyShare" data-what="link" id="s-link">Copy the link</button>` : ""}<button class="${navigator.share ? "sec" : "pri"}" data-do="copyShare" data-what="code" id="s-code">Copy the code</button></div>
+    <label class="f">The code<textarea id="s-text" rows="4" readonly>${esc(code)}</textarea></label>`, "", back);
+}
+const SHARE_ERRORS = { damaged: "That code isn't complete. Copy the whole of it and try again.", newer: "That code is from a newer version of the app. Update yours first." };
+// A code or link from someone else. Nothing is saved until you say so. False when the text has no code in it
+function openShared(text, back = null) {
+  const got = readCode(text);
+  if (!got) return false;
+  if (got.error) return toast(SHARE_ERRORS[got.error]), true;
+  if (got.meal) openReview({ found: got.items.map((item) => ({ ...item, on: true })), together: flow?.from !== "meal", name: got.meal, back });
+  else {
+    const { food } = got.items[0], mine = S.foods?.find((f) => sameFood(f, food));
+    const same = mine && NUTRIENTS.every((k) => (mine[k] ?? null) === (food[k] ?? null));
+    openForm(food, { title: "Shared with you", back, note: !mine ? "" : same ? "You already have this one, with the same numbers." : "You already have this one with other numbers. Saving replaces yours." });
+  }
+  return true;
+}
+// The app was opened from a link: the code is after the #. It's taken off the address, so a reload doesn't ask again
+function openLink() {
+  if (!/#FL\d+-/.test(location.hash)) return;
+  const { hash } = location;
+  history.replaceState(null, "", location.pathname + location.search);
+  if ($("sheet").open) closeSheet();
+  S.tab = "foods";
+  flow = { from: "foods" };
+  draw();
+  openShared(hash);
 }
 
 /* ---------- Tried: products and whether to buy them again. Never leaves this phone, except in your own backup ---------- */
@@ -848,8 +890,8 @@ function review(list, { photo, back }) {
 }
 function openReview(r) {
   screen({ review: r });
-  sheet(`${plural(r.found.length, "food")} found`, `<p>Untick any you don't want.</p><ul style="padding-top:10px">${r.found.map(({ food, on }, i) =>
-    `<li class="tick"><input type="checkbox" id="r-${i}" data-i="${i}"${on ? " checked" : ""}><label for="r-${i}">${esc(food.name || "No name yet")}<small>${esc(servingText(food))} · ${show(food.kcal)} kcal</small></label><button class="txt" data-do="fix" data-i="${i}">Edit</button></li>`).join("")}</ul>
+  sheet(`${plural(r.found.length, "food")} found`, `<p>Untick any you don't want.</p><ul style="padding-top:10px">${r.found.map(({ food, on, amount, unit }, i) =>
+    `<li class="tick"><input type="checkbox" id="r-${i}" data-i="${i}"${on ? " checked" : ""}><label for="r-${i}">${esc(food.name || "No name yet")}<small>${esc(amount ? amountText({ ...food, amount, unit }) : servingText(food))} · ${show(amount ? total([{ ...food, amount, unit }]).kcal : food.kcal)} kcal</small></label><button class="txt" data-do="fix" data-i="${i}">Edit</button></li>`).join("")}</ul>
     ${flow.from === "meal" ? "" : `<label class="chk"><input type="checkbox" id="together"${r.together ? " checked" : ""}>Also save them together as a meal</label>
     <label class="f" id="r-wrap"${r.together ? "" : " hidden"}>Meal name<input id="r-name" value="${esc(r.name)}" autocomplete="off" placeholder="Wednesday lunch"></label>`}
     <p class="err" id="r-err" role="alert" hidden></p>`, `<button class="pri" data-do="keepAll" id="r-go"></button>`, r.back);
@@ -860,7 +902,7 @@ const countReview = () => { const n = flow.review.found.filter((f) => f.on).leng
 let pasteLength = 0;
 function openPaste({ text = "" } = {}) {
   screen();
-  sheet("Paste text", `<label class="f" style="padding:0" for="paste">Paste a table, a list or the words from a label, and the form fills itself in.</label><textarea class="box" id="paste" rows="7">${esc(text)}</textarea>
+  sheet("Paste text", `<label class="f" style="padding:0" for="paste">Paste a code or link someone shared, a table, a list or the words from a label, and the form fills itself in.</label><textarea class="box" id="paste" rows="7">${esc(text)}</textarea>
     <p class="err" id="paste-err" role="alert" hidden></p>${S.ai ? `<button class="sec" data-do="letAi" id="let" hidden>Let ${S.ai.name} read it</button>` : ""}
     <h3 class="lab">Using ChatGPT, Claude or Gemini?</h3><p>Send it a photo of the label or your plate with these instructions, then paste its whole reply above.</p>
     <button class="sec" data-do="copy" id="copy" style="margin-top:12px">Copy instructions</button><textarea class="box" id="ins" rows="5" readonly hidden aria-label="Instructions to copy"></textarea>`,
@@ -942,13 +984,14 @@ function askApp(name, prompt, { images = [], signal } = {}) {
 /* ---------- Backups ---------- */
 // One record per line, so the file is small enough to copy and still easy to read
 const backupText = (backup) => `{\n${Object.entries(backup).map(([k, v]) => `${JSON.stringify(k)}: ${Array.isArray(v) ? `[\n${v.map((o) => JSON.stringify(o)).join(",\n")}\n]` : JSON.stringify(v)}`).join(",\n")}\n}\n`;
-const contents = ({ foods, meals, days, tried }) => { const n = [[foods, "food"], [meals, "meal"], [days, "day"]].map(([x, word]) => plural(Array.isArray(x) ? x.length : x, word)); const notes = Array.isArray(tried) ? tried.length : tried; return notes ? `${n.join(", ")} and ${plural(notes, "note")}` : `${n[0]}, ${n[1]} and ${n[2]}`; };
+const howMany = (x) => (Array.isArray(x) ? x.filter((o) => !o.gone).length : x);
+const contents = ({ foods, meals, days, tried }) => { const n = [[foods, "food"], [meals, "meal"], [days, "day"]].map(([x, word]) => plural(howMany(x), word)); const notes = howMany(tried); return notes ? `${n.join(", ")} and ${plural(notes, "note")}` : `${n[0]}, ${n[1]} and ${n[2]}`; };
 
 // The file is made before the buttons show, because phones only allow sharing straight after a tap
 async function openBackup() {
   screen();
   sheet("Save a backup", `<p role="status">Getting everything together…</p>`);
-  const mine = flow, backup = await makeBackup(S.store).catch(() => null);
+  const mine = flow, backup = await makeBackup(S.store, true).catch(() => null);
   if (flow !== mine) return;
   if (!backup) return closeSheet(), toast("Your log couldn't be read just now. Try again.");
   const text = backupText(backup), name = `food-log-backup-${S.today}`;
@@ -1011,7 +1054,7 @@ const act = {
   useSum() {
     const before = $("g-kcal").value, set = (value) => { $("g-kcal").value = value; suggest(); saveTargets(); };
     set(suggestion().kcal);
-    toast("Calorie target updated", "Undo", () => { if (S.tab === "settings") set(before); else save(() => S.store.putOne("targets", pick({ ...S.targets, kcal: num(before) }, TARGETS.map(([k]) => k)))); });
+    toast("Calorie target updated", "Undo", () => { if (S.tab === "settings") set(before); else putTargets({ ...S.targets, kcal: num(before) }); });
   },
 
   // water: + and - move by the amount between them; tapping the total lets you type it
@@ -1144,9 +1187,16 @@ const act = {
   deleteFood() {
     const food = S.foods.find((f) => f.id === flow.id);
     closeSheet();
-    // one of your own foods comes with the app, so it's marked as deleted instead
-    save(() => (MINE.some((f) => f.id === food.id) ? S.store.put("foods", food.id, { ...foodDoc(food), gone: true }) : S.store.remove("foods", food.id)));
+    save(() => discard("foods", { ...foodDoc(food), id: food.id }));
     toast(`${food.name} deleted`, "Undo", () => save(() => S.store.put("foods", food.id, foodDoc(food))));
+  },
+
+  // sharing
+  shareFood() { const now = { ...pick(flow.base, ["basic"]), ...readForm() }, { again } = flow; if (!now.name || now.kcal == null) return fail("f-err", "Give it a name and its energy first."); openShare(now.name, [{ food: now, amount: 1, unit: "serving" }], "", () => again(now)); },
+  shareMeal() { const { draft } = flow, name = draft.name.trim(); if (!name) return fail("m-err", "Give the meal a name."), $("m-name").focus(); openShare(name, draft.items.map((e) => ({ food: { ...pick(findFood(e.food) || {}, ["shop", "barcode"]), ...pick(e, VALUES) }, amount: e.amount, unit: e.unit })), name, openMeal); },
+  async sendShare() { try { await navigator.share({ text: flow.share.text }); } catch (e) { if (e?.name !== "AbortError") toast("That didn't send. Copy it instead."); } },
+  async copyShare(el) {
+    try { await navigator.clipboard.writeText(flow.share[el.dataset.what]); el.textContent = "Copied"; } catch { $("s-text").value = flow.share[el.dataset.what]; $("s-text").select(); } // copying is blocked here: it's selected, ready to copy by hand
   },
 
   // eating categories and reasons
@@ -1172,7 +1222,7 @@ const act = {
     // adding one you removed before brings that one back, with everything that used it
     list = list.map((s) => { const old = s.fresh && list.find((x) => x.gone && fold(x.name) === fold(s.name)); return old ? { ...s, id: old.id } : s; })
       .filter((s, i, all) => !s.gone || !all.some((x) => x !== s && x.id === s.id)).map(({ id, name, gone }) => ({ id, name, ...(gone ? { gone } : {}) }));
-    if (!(await save(() => S.store.putOne(kind, { list })))) return;
+    if (!(await save(() => S.store.putOne(kind, { list, ...overMine(kind) })))) return;
     S[kind] = list;
     if (back) back(); else closeSheet();
     toast("Saved");
@@ -1198,7 +1248,7 @@ const act = {
     const { tried: was } = flow, back = goBack === openScan ? null : goBack, t = { ...readTried(), id: was.id || newId(), at: new Date().toISOString() };
     if (!t.name) return fail("y-err", "Give the product a name."), $("y-name").focus();
     if (!was.id && triedOf(S.tried, { ...t, id: t.food })) return fail("y-err", "You already have a note about this one. Search for it in Tried to change it.");
-    if (!(await changeTried((list) => [...list.filter((x) => x.id !== t.id), t]))) return;
+    if (!(await changeTried((list) => [...list.filter((x) => x.id !== t.id), changed("tried", t)]))) return;
     S.tried = [...S.tried.filter((x) => x.id !== t.id), t]; // so the screen behind shows it straight away
     if (back) back(); else closeSheet();
     toast("Saved in Tried");
@@ -1206,8 +1256,8 @@ const act = {
   deleteTried() {
     const { tried: t } = flow;
     closeSheet();
-    changeTried((list) => list.filter((x) => x.id !== t.id));
-    toast(`Note about ${t.name} deleted`, "Undo", () => changeTried((list) => [...list, t]));
+    changeTried((list) => [...list.filter((x) => x.id !== t.id), ...(fromFile("tried", t.id) ? [{ ...t, gone: true }] : [])]);
+    toast(`Note about ${t.name} deleted`, "Undo", () => changeTried((list) => [...list.filter((x) => x.id !== t.id), t]));
   },
 
   // several foods found at once
@@ -1216,11 +1266,13 @@ const act = {
     openForm(item.food, { title: "Check the details", back, onSave(food) { item.food = food; back(); } });
   },
   async keepAll() {
-    const { review: r } = flow, chosen = r.found.filter((f) => f.on).map((f) => f.food), name = r.name.trim(), mine = flow, saved = [];
+    const { review: r } = flow, ticked = r.found.filter((f) => f.on), chosen = ticked.map((f) => f.food), name = r.name.trim(), mine = flow, saved = [];
     if (chosen.some((f) => !f.name)) return fail("r-err", "One food has no name. Tap Edit to add it.");
     if (r.together && !name) return fail("r-err", "Give the meal a name.");
-    for (const food of chosen) { const f = await keepFood(food); if (!f) return; saved.push(f); }
-    const items = saved.map((f) => itemOf(f, 1, "serving"));
+    for (const { food, amount } of ticked) { // a food in a shared meal that you already have stays yours, with your numbers
+      const f = (amount && S.foods.find((x) => sameFood(x, food))) || await keepFood(food); if (!f) return; saved.push(f);
+    }
+    const items = saved.map((f, i) => itemOf(f, ticked[i].amount ?? 1, ticked[i].unit ?? "serving"));
     if (r.together && !(await save(() => S.store.put("meals", newId(), mealDoc({ name, folder: S.folder, items, used: Date.now() }))))) return;
     if (flow !== mine) return;
     if (flow.from === "meal") { flow.draft.items.push(...items); return openMeal(); }
@@ -1238,7 +1290,10 @@ const act = {
     }
   },
   readPaste() {
-    const text = $("paste").value, list = parseFoods(text);
+    const text = $("paste").value;
+    if (readCode(text)?.error) return fail("paste-err", SHARE_ERRORS[readCode(text).error]);
+    if (openShared(text, () => openPaste({ text }))) return;
+    const list = parseFoods(text);
     if (list.length) return review(list, { back: () => openPaste({ text }) });
     fail("paste-err", text.trim() ? "There are no nutrition values I can pick out of that." : "Paste the reply first.");
     if ($("let")) $("let").hidden = !text.trim();
@@ -1259,10 +1314,10 @@ const act = {
     openAmount(e, { amount: e.amount, unit: e.unit, button: "Save", back: openMeal, done(amount, unit) { items[i] = { ...e, amount, unit }; openMeal(); }, remove() { items.splice(i, 1); openMeal(); } });
   },
   async saveMeal() {
-    const { draft, origin, slot } = flow, name = draft.name.trim(), mine = flow;
+    const { draft, origin, slot } = flow, name = draft.name.trim(), id = draft.id || newId(), mine = flow;
     if (!name) return fail("m-err", "Give the meal a name."), $("m-name").focus();
     if (!draft.items.length) return fail("m-err", "Add at least one food.");
-    if (!(await save(() => S.store.put("meals", draft.id || newId(), mealDoc({ ...draft, name, used: draft.used || Date.now() })))) || flow !== mine) return;
+    if (!(await save(() => S.store.put("meals", id, changed("meals", { ...mealDoc({ ...draft, name, used: draft.used || Date.now() }), id })))) || flow !== mine) return;
     openFolder(draft.folder); // so the meal is in sight the next time you log food
     S.kind = "meal";
     if (origin === "diary") { flow = { from: "diary", slot }; openList(); } else { flow.kept = true; closeSheet(); shownTab = ""; draw(); }
@@ -1272,7 +1327,7 @@ const act = {
     const meal = S.meals.find((m) => m.id === flow.draft.id);
     flow.kept = true;
     closeSheet();
-    save(() => S.store.remove("meals", meal.id));
+    save(() => discard("meals", { ...mealDoc(meal), id: meal.id }));
     toast(`${meal.name} deleted`, "Undo", () => save(() => S.store.put("meals", meal.id, mealDoc(meal))));
   },
 
@@ -1284,7 +1339,7 @@ const act = {
     const { folder, saved } = flow, name = $("d-name").value.trim(), parent = $("d-parent")?.value ?? folder.parent ?? "", id = folder.id || newId(), mine = flow;
     if (!name) return fail("d-err", "Give the folder a name."), $("d-name").focus();
     if (S.folders.some((f) => f.id !== id && folderOf(f, "parent") === parent && fold(f.name) === fold(name))) return fail("d-err", "There's already a folder with that name here.");
-    if (await save(() => S.store.put("folders", id, pick({ name, parent }, ["name", "parent"])))) {
+    if (await save(() => S.store.put("folders", id, changed("folders", pick({ id, name, parent }, ["id", "name", "parent"]))))) {
       if (!folderById(id)) S.folders = [...S.folders, { id, name, parent }]; // it may not have come back from the database yet
       if (flow === mine) saved(id);
     }
@@ -1293,9 +1348,9 @@ const act = {
     const { folder, saved } = flow, up = folderOf(folder, "parent"), mine = flow;
     // what was inside moves up one level first, so nothing is lost if this stops half way
     const ok = await save(async () => {
-      for (const f of S.folders.filter((x) => x.parent === folder.id)) await S.store.put("folders", f.id, pick({ name: f.name, parent: up }, ["name", "parent"]));
-      for (const m of S.meals.filter((x) => x.folder === folder.id)) await S.store.put("meals", m.id, mealDoc({ ...m, folder: up }));
-      await S.store.remove("folders", folder.id);
+      for (const f of S.folders.filter((x) => x.parent === folder.id)) await S.store.put("folders", f.id, changed("folders", pick({ id: f.id, name: f.name, parent: up }, ["id", "name", "parent"])));
+      for (const m of S.meals.filter((x) => x.folder === folder.id)) await S.store.put("meals", m.id, changed("meals", { ...mealDoc({ ...m, folder: up }), id: m.id }));
+      await discard("folders", { id: folder.id, name: folder.name });
     });
     if (!ok || flow !== mine) return;
     openFolder(up);
@@ -1396,6 +1451,7 @@ async function download(filename, rows) {
 /* ---------- Events ---------- */
 document.addEventListener("click", (e) => { const el = e.target.closest("[data-do]"); if (el) act[el.dataset.do](el); });
 document.addEventListener("input", ({ target: t }) => {
+  if (/^(add|lib)-q$/.test(t.id) && readCode(t.value) && S.foods) { const { value } = t; t.value = ""; if (openShared(value, toList())) return; } // a code pasted into a search
   if (/^(add|lib|tr)-q$/.test(t.id)) { limit = 60; draw(); }
   if (t.id === "amt") live();
   if (t.id === "f-serving" || t.id === "f-grams") { matchSize(t.id.slice(2)); startBox(); spoonBoxes(); }
@@ -1523,13 +1579,14 @@ async function begin(before) {
   let picked = false;
   const pickKind = () => { if (!picked && !flow && (S.meals.length || S.folders.length)) { picked = true; S.kind = "meal"; shownTab = ""; } };
   const freshMeals = () => { S.meals = S.mealsKept.map((m) => ({ ...m, items: m.items.map((i) => freshItem(i, i.food && findFood(i.food))) })); };
-  S.store.watchList("foods", (list, sure) => { S.own = list.length; S.foods = withMine(list.map(refresh)); freshMeals(); S.sure ||= sure; draw(); }, lost);
-  S.store.watchList("folders", (list) => { S.folders = list; pickKind(); draw(); }, lost);
-  S.store.watchList("meals", (list) => { S.mealsKept = list; freshMeals(); pickKind(); draw(); }, lost);
-  S.store.watchOne("slots", ({ list }) => { S.slots = listOr("slots", list); draw(); }, lost);
-  S.store.watchOne("reasons", ({ list }) => { S.reasons = listOr("reasons", list); draw(); }, lost);
-  S.store.watchOne("tried", (tried) => { S.tried = tried.list || []; draw(); }, lost);
-  S.store.watchOne("targets", (targets) => { S.targets = targets; draw(); }, lost);
+  S.store.watchList("foods", (list, sure) => { S.own = list.length; const first = !S.foods; S.foods = withMine("foods", list.map(refresh)); freshMeals(); S.sure ||= sure; draw(); if (first) openLink(); }, lost);
+  addEventListener("hashchange", () => { if (S.foods) openLink(); });
+  S.store.watchList("folders", (list) => { S.folders = withMine("folders", list); pickKind(); draw(); }, lost);
+  S.store.watchList("meals", (list) => { S.mealsKept = withMine("meals", list); freshMeals(); pickKind(); draw(); }, lost);
+  S.store.watchOne("slots", (slots) => { S.slots = namesFor("slots", slots); draw(); }, lost);
+  S.store.watchOne("reasons", (reasons) => { S.reasons = namesFor("reasons", reasons); draw(); }, lost);
+  S.store.watchOne("tried", (tried) => { S.tried = withMine("tried", tried.list || []); draw(); }, lost);
+  S.store.watchOne("targets", (targets) => { S.targets = ownTargets(targets); draw(); }, lost);
   // only the first confirmed answer counts, so another device can't move you to a different folder
   S.store.watchOne("view", (view, sure) => { if (!placed) { S.folder = view.folder || ""; placed = sure; draw(); } }, lost);
   showDay(S.date);

@@ -23,6 +23,8 @@ jobs:
           python-version: "3.13"
       - name: Logic
         run: node tests/logic_test.js
+      - name: The blank copy, to share or start a new project from
+        run: node tests/template_test.js
       - name: Get a browser
         run: |
           pip install playwright pillow

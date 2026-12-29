@@ -274,30 +274,58 @@ function parseFoods(text) {
   return [];
 }
 
-/* ---------- Your own foods (my-foods.js) and the ones saved on the phone ---------- */
+/* ---------- The owner's data (my-data.js) and what's saved on the phone ---------- */
 
 // Only these fields are kept, and empty ones are left out
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null && o[k] !== "").map((k) => [k, o[k]]));
 // What a diary entry or a meal copies from a food
 const VALUES = ["name", "brand", "serving", "grams", "liquid", "spoon", ...NUTRIENTS];
 
-// "my-" keeps these apart from foods made in the app. A missing or broken my-foods.js leaves the rest of the app working.
+// "40 g", "112 ml", "1.5 servings" or "2 tablespoons" -> {amount, unit}. Anything else -> null
+function readAmount(text) {
+  const [, n, unit] = /^(\d+(?:\.\d+)?) (g|ml|servings?|tablespoons?|teaspoons?)$/.exec(text || "") || [];
+  return n ? { amount: Number(n), unit: /^s/.test(unit) ? "serving" : /^ta/.test(unit) ? "tbsp" : /^te/.test(unit) ? "tsp" : "g" } : null;
+}
 const ownFood = ({ opens, ...f }) => {
-  const [, n, unit] = /^([\d.]+) (g|ml|servings?)$/.exec(opens || "") || []; // "40 g", "112 ml" or "1.5 servings"
-  return { ...f, id: "my-" + f.id, ...(!n ? {} : /^s/.test(unit) ? { start: Number(n) } : { start: n / f.grams, ...(isWeighed(f) ? {} : { startIn: "g" }) }) };
+  const at = readAmount(opens);
+  return { ...f, id: "my-" + f.id, ...(!at ? {} : at.unit === "serving" ? { start: at.amount } : { start: at.amount / f.grams, ...(isWeighed(f) ? {} : { startIn: "g" }) }) };
 };
-const MINE = (typeof MY_FOODS === "undefined" ? [] : MY_FOODS).map(ownFood);
-// Everything a line in my-foods.js says, as one text. It changes when any detail does
-const stamp = (f) => JSON.stringify([...VALUES, "shop", "barcode", "source", "start", "startIn"].map((k) => f[k] ?? null));
-/* The foods to show: the saved ones plus your own. A saved copy of one of your own only counts when it was changed or
-   deleted in the app ("over" holds the stamp it had then, "gone" marks a deleted one), so the latest change always wins. */
-function withMine(saved, mine = MINE) {
-  const all = new Map(saved.map((f) => [f.id, f]));
-  for (const f of mine) {
-    const old = all.get(f.id);
-    if (!old?.gone && !(old && old.over === stamp(f))) all.set(f.id, { ...f, ...(old?.used ? { used: old.used } : {}) });
+// my-data.js as the records the app uses. "my-" keeps them apart from what's made in the app. Without the file, the app is simply empty
+function ownData({ foods = [], folders = [], meals = [], tried = [], targets = {}, slots = [], reasons = [] }) {
+  const mine = foods.map(ownFood), my = (id) => (id ? "my-" + id : null);
+  const foodFor = (id) => mine.find((f) => f.id === my(id)) || BASICS.filter((row) => "usda-" + row[0] === id).map(basicFood)[0];
+  return {
+    foods: mine, targets, slots, reasons,
+    folders: folders.map((f) => pick({ id: my(f.id), name: f.name, parent: my(f.parent) }, ["id", "name", "parent"])),
+    meals: meals.map((m) => ({ ...pick({ id: my(m.id), name: m.name, folder: my(m.folder) }, ["id", "name", "folder"]),
+      items: m.items.flatMap(([id, amount]) => { const food = foodFor(id), at = readAmount(amount); return food && at ? [{ food: food.id, ...at, ...pick(food, VALUES) }] : []; }) })),
+    tried: tried.map((t) => ({ ...t, id: my(t.id), ...(t.food ? { food: foodFor(t.food)?.id } : {}) })),
+  };
+}
+const MINE = ownData(typeof MY_DATA === "undefined" ? {} : MY_DATA);
+
+// Everything a line says, as one text. It changes when any detail does. A meal's own details are which foods and how much, not their numbers
+const DETAILS = { foods: [...VALUES, "shop", "barcode", "source", "start", "startIn"], folders: ["name", "parent"], meals: ["name", "folder", "items"], tried: ["name", "brand", "shop", "barcode", "food", "again", "why", "note"] };
+const stamp = (kind, o) => JSON.stringify(DETAILS[kind].map((k) => (k === "items" ? o.items.map((i) => [i.food, i.amount, i.unit]) : o[k] ?? null)));
+/* What to show: the saved records plus the owner's. A saved copy of one of the owner's only counts when it was changed or deleted
+   in the app ("over" holds the stamp the line had then, "gone" marks a deleted one), so the latest change always wins. */
+function withMine(kind, saved, { mine = MINE[kind], gone = false } = {}) {
+  const all = new Map(saved.map((o) => [o.id, o]));
+  for (const o of mine) {
+    const old = all.get(o.id);
+    if (!old?.gone && !(old && old.over === stamp(kind, o))) all.set(o.id, { ...o, ...(old?.used ? { used: old.used } : {}) });
   }
-  return [...all.values()].filter((f) => !f.gone);
+  return [...all.values()].filter((o) => gone || !o.gone);
+}
+// The same rule for what is one record: targets, eating categories and reasons. overMine() goes with every save of them
+const overMine = (kind, mine = MINE[kind]) => (Object.keys(mine).length ? { over: JSON.stringify(mine) } : {});
+const isLatest = (saved, mine) => !Object.keys(mine).length || saved.over === JSON.stringify(mine);
+const ownTargets = (saved, mine = MINE.targets) => (isLatest(saved, mine) ? saved : mine);
+// first: the usual names. One that the owner's list leaves out is only hidden, because past days or notes may use it
+function ownNames(saved, first, mine) {
+  if (isLatest(saved, mine)) return saved.list || [];
+  const before = saved.list?.length ? saved.list : first.map((s) => ({ ...s, gone: true }));
+  return [...mine, ...before.filter((s) => !mine.some((m) => m.id === s.id)).map((s) => (mine.some((m) => fold(m.name) === fold(s.name)) ? { ...s, gone: true } : s))];
 }
 // A meal's food with the numbers that food has now. The weight stays the same when its serving has become bigger or smaller.
 // When the two can't be compared, the meal keeps what it had.
@@ -319,7 +347,7 @@ const againText = (t) => AGAIN.find(([k]) => k === t.again)?.[1] ?? "Not sure";
 // The note about a food: linked to it, the same barcode, or the same name from the same brand. Another flavour is another name.
 const triedOf = (list, food) => list.find((t) => (t.food && t.food === food.id) || sameBarcode(t.barcode, food.barcode)
   || (fold(t.name).trim() === fold(food.name).trim() && fold(t.brand).trim() === fold(food.brand).trim()));
-// Looks through everything in a note, so "bloated" or "costco" work too. Newest first.
+// Looks through everything in a note, so "bloated" or a shop work too. Newest first.
 const searchTried = (list, query, reasons = REASONS) => list.filter((t) => { const s = fold([t.name, t.brand, t.shop, t.note, whyText(t, reasons), againText(t)].join(" ")); return fold(query).trim().split(/\s+/).every((w) => s.includes(w)); })
   .sort((a, b) => (b.at || "").localeCompare(a.at || ""));
 
