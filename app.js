@@ -10,14 +10,14 @@
 
    Two jobs that are kept apart, on screen and here:
      log       records that you ate something, on a day. Starts from the Diary: openList() then openAmount()
-     new food  saves a food to your list and records nothing. Starts from Create food: openNew() then openForm()
+     create    makes a food for your list and records nothing. Starts from Create food: openNew() then openForm()
 
    Words used in this file: a "slot" is an eating category: Breakfast, Lunch, or one of your own. A "meal" is a saved set of foods with your own name.
 
    Where to make common changes:
      the amount a food opens on       startOf()
      the eating categories            SLOTS in store.js, S.slots and slotNow()
-     where Log food opens             openList()
+     where logging a food opens       openList()
      what the AI is asked to return   SHAPE and RULES
      whether AI buttons show          S.ai, which is null until one is connected. Check it before drawing any AI button
      what a button does               data-do="x" in the HTML runs act.x() */
@@ -30,7 +30,7 @@ const HERE = /Android|iPhone/i.test(navigator.userAgent) ? "phone" : "device"; /
 const IN_SAFARI = ON_PHONE && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 
 const MACROS = [["protein", "Protein"], ["carbs", "Carbs"], ["fat", "Fat"]];
-const TARGETS = [["kcal", "Calories, kcal"], ["protein", "Protein, g"], ["carbs", "Carbs, g"], ["fat", "Fat, g"], ["water", "Water, ml"], ["pour", "One tap of water, ml"]];
+const TARGETS = [["kcal", "Calories"], ["protein", "Protein, g"], ["carbs", "Carbs, g"], ["fat", "Fat, g"], ["water", "Water, ml"], ["pour", "One tap of water, ml"]];
 
 // Always 1, unless you typed your own number in the food's details.
 // It never learns from last time: having two of something once must not change the next time.
@@ -114,7 +114,7 @@ const servingText = (f) => spellSpoons(f.serving) + (f.grams && gramsIn(f.servin
 // "2 tablespoons (32 g)". Never shortened, because the short forms are easy to mix up.
 const spoonText = (f, unit, n) => `${showAmount(n)} ${unit === "tsp" ? "teaspoon" : "tablespoon"}${n > 1 ? "s" : ""} (${showAmount(round(n * unitSize(f, unit), 1))} ${weightUnit(f)})`;
 const amountText = (e) => (/^t/.test(e.unit) ? spoonText(e, e.unit, e.amount) : e.unit === "serving" && e.amount !== 1 && servingSpoon(e) ? spoonText(e, servingSpoon(e), e.amount) : e.unit === "g" ? `${showAmount(e.amount)} ${weightUnit(e)}` : isWeighed(e) ? `${showAmount(e.amount * e.grams)} ${weightUnit(e)}` : e.amount === 1 ? servingText(e) : `${showAmount(e.amount)} × ${servingText(e)}`);
-const macroText = (t) => MACROS.map(([k, name]) => `${name} ${show(t[k])} g`).join(" · ");
+const macroText = (t) => MACROS.map(([k, name]) => `${name} ${whole(t[k])} g`).join(" · "); // for a category's total
 const macroCells = (t) => MACROS.map(([k, name]) => `<div><dt>${name}</dt><dd>${show(t[k])} g</dd></div>`).join("");
 
 const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -141,7 +141,7 @@ const S = {
   aToZ: false,            // the order of your foods and of Tried: by name, or the latest first. Back to the latest first next time you open the app
   kind: "food",           // "meal" or "food": which list the search screen shows
   swipe: "left",          // which way to swipe a food in the diary to remove it: "left", "right", "both" or "off"
-  folder: "",             // the folder open in the meals list. Saved, so Log food opens where you left off
+  folder: "",             // the folder open in the meals list. Saved, so logging a food opens where you left off
   picked: null,           // while choosing foods in the diary, to save as a meal or remove: the ids of what's ticked. A meal counts as one
   opened: new Set(),      // meals opened up in the diary to show their foods
   sure: false,            // true once the list of foods is confirmed, so "nothing saved yet" is never shown by mistake
@@ -166,6 +166,7 @@ const findFood = (id) => S.foods?.find((f) => f.id === id) || STARTERS.find((f) 
 /* flow: what the open sheet is working on. null when no sheet is open.
      from    "diary" adding to a day, "meal" adding foods to a meal being made, "foods" tidying the Foods tab
      slot    where diary entries go
+     chosen  true when you came from that category's own plus, so the list doesn't ask for it again
      draft   the meal being made or edited: {id, name, folder, items}
      code    a scanned barcode nobody knows yet, so the food you save next remembers it
      origin  "diary" if the meal was started while adding to the diary, so saving it goes back there */
@@ -174,8 +175,8 @@ let goBack = null; // what the sheet's Back button does
 // Every screen in the sheet starts here: it keeps what the task is and drops the last screen's leftovers
 function screen(extra) {
   flow?.stop?.();
-  const { from = /foods|tried/.test(S.tab) ? S.tab : "diary", slot = slotNow(), draft, was, origin, q, code = "" } = flow || {};
-  flow = { from, slot, draft, was, origin, code, q: $("add-q")?.value ?? q ?? "", ...extra };
+  const { from = /foods|tried/.test(S.tab) ? S.tab : "diary", slot = slotNow(), chosen, draft, was, origin, q, code = "" } = flow || {};
+  flow = { from, slot, chosen, draft, was, origin, code, q: $("add-q")?.value ?? q ?? "", ...extra };
 }
 
 /* ---------- Folders ---------- */
@@ -239,22 +240,22 @@ async function keepFood(food, id) {
   return (await save(() => S.store.put("foods", saved.id, changed("foods", { ...foodDoc(saved), id: saved.id })))) && saved;
 }
 
-function addEntries(entries, slot, text) {
+function addEntries(entries, slot) {
   const date = S.date, at = new Date().toISOString();
   const added = entries.map((e) => ({ id: newId(), slot, at, ...e })), ids = new Set(added.map((e) => e.id));
   changeDay(date, (day) => day.entries.push(...added));
-  toast(text, "Undo", () => changeDay(date, (day) => { day.entries = day.entries.filter((e) => !ids.has(e.id)); }));
+  toast(`Logged to ${slotName(slot)}`, "Undo", () => changeDay(date, (day) => { day.entries = day.entries.filter((e) => !ids.has(e.id)); }));
 }
 function logFood(food, amount, unit, slot) {
   const item = itemOf(food, amount, unit);
-  addEntries([item], slot, `${food.name}, ${amountText(item)}, logged to ${slotName(slot).toLowerCase()}`);
+  addEntries([item], slot);
   // moves it to the top of your foods. A starter food is copied into them the first time you eat it.
   save(() => S.store.put("foods", food.id, foodDoc({ ...food, used: Date.now() })));
 }
 const timesMeal = (meal, times) => meal.items.map((i) => ({ ...i, amount: precise(i.amount * times) }));
 function logMeal(meal, times, slot) {
   const group = newId(), groupName = meal.name + (times === 1 ? "" : ` × ${showAmount(times)}`);
-  addEntries(timesMeal(meal, times).map((i) => ({ ...i, group, groupName })), slot, `${groupName} logged to ${slotName(slot).toLowerCase()}`);
+  addEntries(timesMeal(meal, times).map((i) => ({ ...i, group, groupName })), slot);
   save(() => S.store.put("meals", meal.id, mealDoc({ ...meal, used: Date.now() })));
 }
 
@@ -270,16 +271,14 @@ function paint(el, html) {
 
 let shownTab = "";
 function draw() {
-  paint($("top"), topHtml());
+  const want = S.targets;
   if (shownTab !== S.tab) { // each tab is laid out once, so typing in its boxes is never interrupted
     shownTab = S.tab;
-    // the big button does the job of the tab you're on: log what you ate, or make a new food
-    const [job, short, full] = { foods: ["newFood", "Create", "Create food"], tried: ["newTried", "Note", "Add note"] }[S.tab] || ["add", "Log", "Log to diary"];
-    $("t-add").style.visibility = S.tab === "settings" ? "hidden" : ""; // nothing to log there. Its place stays empty, so the tabs never move
-    $("t-add").dataset.do = job; $("t-add").innerHTML = ICON.plus + short; $("t-add").setAttribute("aria-label", full);
+    $("t-add").style.visibility = S.tab === "diary" ? "" : "hidden"; // you only log to the diary. Its place stays empty, so the tabs never move
     $("view").innerHTML = S.tab === "diary" ? '<div id="diary"></div>' : S.tab === "foods" ? `<div style="padding-top:16px">${finderHtml("lib")}</div>` : S.tab === "tried" ? triedPage() : settingsHtml();
     for (const b of document.querySelectorAll("#tabs [data-tab]")) b.toggleAttribute("aria-current", b.dataset.tab === S.tab);
   }
+  paint($("top"), topHtml()); // after the page, because its button depends on what the page shows
   if (S.tab === "diary") paint($("diary"), diaryHtml());
   const n = S.picked?.size;
   document.body.classList.toggle("picking", !!S.picked);
@@ -294,6 +293,7 @@ function draw() {
     paint($("data-box"), dataHtml());
     paint($("ai-box"), aiHtml());
   }
+  if (!$("sh-s").hidden) paint($("sh-s"), `${esc(dayName())} · ${want.kcal ? leftText() : `${whole(eatenNow())} calories`}`);
   if ($("add-found")) paint($("add-found"), listHtml($("add-q").value, true));
 }
 
@@ -308,7 +308,7 @@ function suggestion() {
 function suggest() {
   const { typed, kcal } = suggestion(), now = num($("g-kcal").value);
   const names = typed.map((m) => m.name.toLowerCase()).join(" and ");
-  const text = !kcal ? "" : typed.length < 3 ? `Just ${names}: ${show(kcal)} kcal so far.` : now === kcal ? `Your macros match: ${show(kcal)} kcal.` : `Your macros add up to ${show(kcal)} kcal.`;
+  const text = !kcal ? "" : typed.length < 3 ? `Just ${names}: ${show(kcal)} calories so far.` : now === kcal ? `Your macros match: ${show(kcal)} calories.` : `Your macros add up to ${show(kcal)} calories.`;
   paint($("g-sum"), text && `<span>${esc(text)}</span>${now === kcal ? "" : `<button class="sec" data-do="useSum" id="g-use">Use ${show(kcal)}</button>`}`);
 }
 const putTargets = (values) => save(() => S.store.putOne("targets", { ...pick(values, TARGETS.map(([k]) => k)), ...overMine("targets") }));
@@ -319,21 +319,30 @@ function saveTargets() {
 
 const bar = (part) => `<span class="bar"><i style="width:${Math.min(100, Math.max(0, part * 100)).toFixed(1)}%"></i></span>`;
 const POUR = 200; // ml of water that one tap adds or takes away. Settings can change it, and so can the box between the buttons, for now
+// A page's title, with the button that makes something for its list beside it: far from + Log, because it isn't about what you ate
+const titled = (title, about, job, words) => `<div class="titled"><h1>${title}</h1><button data-do="${job}" id="top-add">${words}</button></div><p>${about}</p>`;
+const dayName = () => ({ [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" })[S.date] || toDate(S.date).toLocaleDateString("en-NZ", { weekday: "long" });
+const eatenNow = () => total(S.day?.entries || []).kcal;
+// Worked out from the whole number that's shown, so what's eaten and what's left always make up the target
+function leftText(unit = " calories") { const left = S.targets.kcal - Math.round(eatenNow()); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
 function topHtml() {
-  if (S.tab !== "diary") return ({ foods: "<h1>Foods and meals</h1><p>Your list. It only counts once you log it.</p>", tried: "<h1>Tried</h1><p>What you've tried, and whether to buy it again.</p>" })[S.tab] || "<h1>Settings</h1>";
-  const day = toDate(S.date), want = S.targets, sum = total(S.day?.entries || []), eaten = sum.kcal, left = want.kcal - eaten, water = S.day?.water || 0;
-  const near = { [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" }[S.date];
+  if (S.tab === "settings") return "<h1>Settings</h1>";
+  if (S.tab === "tried") return titled("Tried", "What you've tried, and whether to buy it again.", "newTried", "Add note");
+  // a meal or a food, whichever the switch shows. A search that finds nothing is about a food
+  if (S.tab === "foods") return titled("Foods", "Your list. Nothing counts until you log it.", ...(S.kind === "meal" && !$("lib-q")?.value.trim() ? ["newMeal", "Create meal"] : ["newFood", "Create food"]));
+  const day = toDate(S.date), want = S.targets, sum = total(S.day?.entries || []), eaten = sum.kcal, water = S.day?.water || 0;
+  const near = Math.abs(toDate(S.today) - day) < 1.5 * 86400000; // today, yesterday or tomorrow
   const text = (opts) => day.toLocaleDateString("en-NZ", opts);
   return `<div class="date">
       <button data-do="day" data-by="-1" id="d-prev" aria-label="Previous day">${ICON.left}</button>
-      <label class="pick"><b>${near || text({ weekday: "long" })}</b><small>${text(near ? { weekday: "long", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })}</small>
+      <label class="pick"><b>${dayName()}</b> <small>${text(near ? { weekday: "short", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })}</small>
         <input type="date" id="d-pick" value="${S.date}" aria-label="Choose a day"></label>
       <button data-do="day" data-by="1" id="d-next" aria-label="Next day">${ICON.right}</button>
     </div>
-    <div class="big"><div><b>${S.day ? show(eaten) : "–"}</b><span>kcal eaten</span></div>
-      ${want.kcal ? `<p>${show(Math.abs(left))} ${left < 0 ? "over" : "left"}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
-    ${want.kcal ? bar(eaten / want.kcal) : ""}
-    <dl class="macros">${MACROS.map(([k, name]) => `<div><dt>${name}</dt><dd>${show(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}</dd></div>`).join("")}</dl>
+    <div class="now"><div><div class="big"><div><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></div>
+      ${want.kcal ? `<p>${leftText("")}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
+    ${want.kcal ? bar(eaten / want.kcal) : ""}</div>
+    <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? Math.round(sum[k] || 0) - want[k] : 0; return `<div><dt>${name}</dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
     <div class="water"><button data-do="water" id="w-set">${ICON.drop}<span><b>${show(water)}</b> <small>${want.water ? `/ ${show(want.water)} ml water` : "ml water"}</small>${want.water ? bar(water / want.water) : ""}</span></button>
       <div class="pour"><button data-do="pour" data-by="-1" id="w-less" aria-label="Take away this much water">${ICON.minus}</button><label><input id="w-by" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="${want.pour || POUR}" value="${esc(S.pour)}" aria-label="How much water one tap adds, in ml">ml</label><button data-do="pour" data-by="1" id="w-more" aria-label="Add this much water">${ICON.plus}</button></div></div>`;
 }
@@ -375,7 +384,7 @@ function diaryHtml() {
   // a removed category is still shown on the days that used it
   return (first ? helloHtml() : "") + S.slots.filter((s) => !s.gone || S.day.entries.some((e) => e.slot === s.id)).map(({ id, name, gone }) => {
     const list = S.day.entries.filter((e) => slotOf(e) === id), groups = Map.groupBy ? Map.groupBy(list, (e) => e.group || e.id) : grouped(list);
-    return `<section class="meal cat"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name.toLowerCase())}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${show(total(list).kcal)}</b>` : ""}</h2>${list.length ? `<small>${macroText(total(list))}</small>` : ""}
+    return `<section class="meal cat"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name)}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${whole(total(list).kcal)}</b>` : ""}</h2>${list.length ? `<small>${macroText(total(list))}</small>` : ""}
       <ul>${[...groups].map(([key, items]) => (items[0].group ? group(key, items) : row(items[0]))).join("")}</ul></section>`;
   }).join("") + nudgeHtml();
 }
@@ -388,7 +397,7 @@ const finderHtml = (id, foodsOnly) => `<div class="find">${ICON.search}<input id
   <div id="${id}-found"></div>`;
 
 // A list's heading, saying what the numbers down its right side are
-const headed = (title, adding) => `<h3 class="lab cols${adding ? " by-plus" : ""}"><span>${title}</span><span>Calories</span></h3>`;
+const headed = (title, adding) => `<h3 class="lab cols${adding ? " by-add" : ""}"><span>${title}</span><span>Calories</span></h3>`;
 // Says how a list is ordered. Tapping it changes to the other way
 const orderHtml = (pre) => `<button class="order" data-do="order" id="${pre}-order">${S.aToZ ? "A to Z" : "Latest first"}${ICON.order}</button>`;
 function listHtml(typed, adding) {
@@ -397,23 +406,23 @@ function listHtml(typed, adding) {
   const row = (f) => {
     const about = f.items ? [pathName(f.folder), plural(f.items.length, "food")] : [f.brand, f.shop, servingText(f), cameFrom(f)];
     return `<li${adding ? ' class="food"' : ""}><button class="row" id="${pre}-${esc(f.id)}" data-do="${f.items ? "meal" : "food"}" data-id="${esc(f.id)}"><span>${esc(f.name)}<small>${esc(about.filter(Boolean).join(" · "))}</small>${!f.items && triedOf(S.tried, f)?.again === "no" ? `<small class="no">${AGAIN[0][1]}</small>` : ""}</span><b>${show(f.items ? total(f.items).kcal : f.kcal)}</b></button>
-      ${adding ? `<button class="plus" id="q-${esc(f.id)}" data-do="quick" data-id="${esc(f.id)}" aria-label="${foodsOnly ? "Add" : "Log"} 1 ${esc(f.name)}">${ICON.plus}</button>` : ""}</li>`;
+      ${adding ? `<button class="plus" id="q-${esc(f.id)}" data-do="quick" data-id="${esc(f.id)}" aria-label="${foodsOnly ? "Add" : "Log"} ${esc(f.name)}">${foodsOnly ? "Add" : "Log"}</button>` : ""}</li>`;
   };
   const rows = (list) => `<ul>${list.slice(0, limit).map(row).join("")}</ul>${list.length > limit ? `<button class="txt" data-do="showMore" id="${pre}-more">Show more</button>` : ""}`;
 
-  // one quiet way out of the list for something that isn't in it
+  // one quiet way out for something that isn't in the list, under it: your own foods come first
   const missing = (word) => (adding ? `<p class="miss">Not in the list? <button class="txt" data-do="new${word}" id="a-new${word.toLowerCase()}">Create ${word.toLowerCase()}</button></p>` : "");
 
   if (q) { // a search looks through everything, whichever list is showing
     const mine = new Set(S.foods.map((f) => f.id));
     const yours = search([...(foodsOnly ? [] : S.meals), ...S.foods], q), starters = search(STARTERS.filter((f) => !mine.has(f.id)), q).slice(0, 15);
-    return missing("Food") + (yours.length ? headed("Yours", adding) + rows(yours) : "") + (starters.length ? headed("Everyday foods", adding) + rows(starters) : "")
-      + (yours.length || starters.length ? "" : `<p class="note">Nothing matches “${esc(q)}”.</p>`)
+    return (yours.length ? headed("Yours", adding) + rows(yours) : "") + (starters.length ? headed("Everyday foods", adding) + rows(starters) : "")
+      + (yours.length || starters.length ? "" : `<p class="note">Nothing matches “${esc(q)}”.</p>`) + missing("Food")
       + (q.length < 3 ? "" : `<div class="more">${ON_PHONE ? `<button class="sec" data-do="searchOnline" id="${pre}-online">Search online for “${esc(q)}”</button>` : ""}${S.ai ? `<button class="sec" data-do="lookUp" id="${pre}-ask">Ask ${S.ai.name} to find “${esc(q)}”</button>` : ""}</div>`);
   }
-  if (!foodsOnly && S.kind === "meal") return missing("Meal") + mealsHtml(pre, rows);
-  return missing("Food") + (S.foods.length ? headed(orderHtml(pre), adding) + rows(S.aToZ ? [...S.foods].sort(byName) : byRecent(S.foods))
-    : `<p class="note">No foods saved yet. Tap Create food, or search for something like “egg” or “banana”.</p>`);
+  if (!foodsOnly && S.kind === "meal") return mealsHtml(pre, rows) + missing("Meal");
+  return (S.foods.length ? headed(orderHtml(pre), adding) + rows(S.aToZ ? [...S.foods].sort(byName) : byRecent(S.foods))
+    : `<p class="note">No foods saved yet. ${adding ? "Search" : "Tap Create food, or search"} for something like “egg” or “banana”.</p>`) + missing("Food");
 }
 
 // Folders work like the ones on a computer: tap to go in, tap a name in the path to go back out
@@ -423,8 +432,8 @@ function mealsHtml(pre, rows) {
   const count = (f) => S.meals.filter((m) => isInside(m.folder, f.id)).length;
   const crumbs = here ? `<nav class="path" aria-label="Folder"><button data-do="folder" data-id="" id="${pre}-top">All meals</button>${path.map((f) => `${ICON.right}<button data-do="folder" data-id="${esc(f.id)}" id="${pre}-at-${esc(f.id)}"${f.id === here ? ' aria-current="true"' : ""}>${esc(f.name)}</button>`).join("")}</nav>` : "";
   return `${crumbs}<ul class="${here ? "" : "first"}">${folders.map((f) => `<li><button class="row fold" id="${pre}-f-${esc(f.id)}" data-do="folder" data-id="${esc(f.id)}">${ICON.folder}<span><strong>${esc(f.name)}</strong><small>${plural(count(f), "meal")}</small></span>${ICON.right}</button></li>`).join("")}</ul>
-    ${meals.length ? headed("Meals", pre === "a") + rows(meals.map((m) => ({ ...m, folder: undefined }))) : folders.length ? "" : `<p class="note">${here ? "This folder is empty." : "Group foods you eat together under your own name, such as “Ideal lunch” or “Wednesday lunch”. Folders are optional."}</p>`}
-    ${pre === "a" ? "" : `<div class="acts"><button class="sec" data-do="newMeal" id="${pre}-newmeal">Create meal</button><button class="sec" data-do="newFolder" id="${pre}-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
+    ${meals.length ? headed("Meals", pre === "a") + rows(meals.map((m) => ({ ...m, folder: undefined }))) : folders.length ? "" : `<p class="note">${here ? "This folder is empty." : "Group foods you eat together under your own name, such as “Quick lunch” or “Wednesday lunch”. Folders are optional."}</p>`}
+    ${pre === "a" ? "" : `<div class="acts"><button class="txt" data-do="newFolder" id="${pre}-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
 }
 
 const settingsHtml = () => `<div class="set">
@@ -457,17 +466,30 @@ function aiHtml() {
 
 /* ---------- The sheet ---------- */
 
-function sheet(title, body, foot = "", back = null) {
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+// Something new slides up into place, so you can see it came from the screen you were on
+const rise = (el) => calm.matches || el.animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+
+/* foot: the buttons at the bottom, with the main one there and nowhere else. back: what the Back arrow does.
+   kind: "short" is a small panel for a small task. "page" is for logging to a day: it keeps the purple top and the menu. */
+function sheet(title, body, foot = "", back = null, kind = "") {
+  const box = $("sheet"), other = $("sh-t").textContent !== title;
+  box.className = kind;
+  if (kind === "page") box.append($("tabs")); else box.before($("tabs")); // an open sheet covers the page, so the menu comes along
+  $("sh-s").hidden = kind !== "page";
   $("sh-t").textContent = title;
   $("sh-b").innerHTML = body;
   $("sh-f").innerHTML = foot;
   $("sh-f").hidden = !foot;
   $("sh-back").hidden = !back;
+  $("sh-back").setAttribute("aria-label", kind === "page" ? "Back to your diary" : "Back");
+  $("sh-x").hidden = kind === "page"; // a page inside the diary has the arrow back to it. The cross is for closing a panel
   goBack = back;
   $("toast").hidden = true; // the last screen's message would cover this one's buttons
   $("sh-b").scrollTop = 0;
-  if (!$("sheet").open) {
-    $("sheet").showModal();
+  if (box.open) { if (other) rise($("sh-b")); } else {
+    box.showModal();
+    rise(kind === "page" ? $("sh-b") : box); // the purple top and the menu were there already
     $("sh-t").focus({ preventScroll: true }); // on the title: Safari would draw a box around the cross instead
   }
 }
@@ -482,7 +504,8 @@ function tidyUp() {
   const unsaved = flow?.from === "meal" && !flow.kept && flow.draft.items.length && mealNow(flow.draft) !== flow.was ? flow : null;
   flow = goBack = null;
   $("sh-b").innerHTML = $("sh-f").innerHTML = "";
-  $("toast").hidden = true;
+  $("sheet").before($("tabs"));
+  $("sh-s").hidden = $("toast").hidden = true;
   document.body.append($("toast"));
   if (unsaved) toast("That meal isn't saved yet.", "Go back", () => { flow = unsaved; openMeal(); });
   draw();
@@ -497,18 +520,21 @@ function toast(text, label, action) {
   t.innerHTML = `<span>${esc(text)}</span>${label ? `<button>${label}</button>` : ""}`;
   if (label) t.lastChild.onclick = () => { t.hidden = true; action(); };
   t.hidden = false;
+  rise(t); // the same words twice in a row still show that something happened
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, label ? 7000 : 4500);
 }
 
-// Log food: opens on your meals, at the folder you had open last. With no meals yet, it opens on your foods.
+// The meal being made, by its own name as soon as it has one
+const thisMeal = () => flow.draft.name.trim() || "this meal";
+// Logging a food: opens on your meals, at the folder you had open last. With no meals yet, it opens on your foods.
 function openList(q = "") {
   screen({ q, code: "" });
   limit = 60;
   const making = flow.from === "meal";
-  const other = S.date === S.today || making ? "" : `<p class="flag">Logging to ${toDate(S.date).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" })}</p>`;
-  sheet(making ? "Add to this meal" : "Log to", other + finderHtml("add", making), "", making ? openMeal : null);
-  if (!making) $("sh-t").insertAdjacentHTML("beforeend", ` <select id="to" aria-label="Log to">${slotOptions(flow.slot)}</select>`);
+  if (making) sheet(`Add to ${thisMeal()}`, finderHtml("add", true), "", openMeal);
+  else sheet(flow.chosen ? `Log to ${slotName(flow.slot)}` : "Log to", finderHtml("add"), "", closeSheet, "page");
+  if (!making && !flow.chosen) $("sh-t").insertAdjacentHTML("beforeend", ` <select id="to" aria-label="Log to">${slotOptions(flow.slot)}</select>`);
   $("add-q").value = q;
   draw();
 }
@@ -526,7 +552,7 @@ function choose(food, fresh = false) {
   if (flow.from === "foods") { closeSheet(); return toast(`${food.name} saved to your foods`); }
   const making = flow.from === "meal", back = toList();
   openAmount(food, {
-    slot: making ? "" : flow.slot, button: making ? "Add to this meal" : "", back, fresh: fresh && !making,
+    slot: making ? "" : flow.slot, button: making ? `Add to ${esc(thisMeal())}` : "", back, fresh: fresh && !making,
     done(amount, unit, slot) {
       if (making) { flow.draft.items.push(itemOf(food, amount, unit)); openMeal(); } else { closeSheet(); logFood(food, amount, unit, slot); }
     },
@@ -535,29 +561,29 @@ function choose(food, fresh = false) {
 }
 
 /* How much of something. done(amount, unit, slot) runs when it's confirmed.
-   button: its words, or empty for "+ Log". fresh: the food is new, so say it's saved and offer to stop there. remove() adds a Remove button. edited(food) adds a link to the food's details. */
+   button: its words, or empty for "Log to Breakfast". fresh: the food is new, so say it's saved and offer to stop there. remove() adds a Remove button. edited(food) adds a link to the food's details. */
 function openAmount(food, options) {
   const { amount, unit = "serving" } = options.amount == null ? startOf(food) : options;
   const { slot = "", button = "", back = null, more = "", fresh, done, remove, edited, meal, foodId = food.id } = options;
   // Ways to count it. Foods whose serving is just a weight are simply weighed, and "1 tablespoon" is a spoon rather than a serving.
   const weighed = isWeighed(food), own = servingSpoon(food);
   const units = [
-    ...(weighed || own ? [] : [["serving", `× ${servingText(food)}`]]),
-    ...(spoonOf(food) ? [["tsp", "teaspoon"], ["tbsp", "tablespoon"]].map(([u, word]) => [u, `${word} (${showAmount(round(unitSize(food, u), 1))} ${weightUnit(food)})`]) : []),
+    ...(weighed || own ? [] : [["serving", `× ${esc(servingText(food))}`]]),
+    ...(spoonOf(food) ? [["tsp", "teaspoon"], ["tbsp", "tablespoon"]].map(([u, word]) => [u, `${word} <i>(${showAmount(round(unitSize(food, u), 1))} ${weightUnit(food)})</i>`]) : []),
     ...(food.grams ? [["g", weightUnit(food) === "ml" ? "ml" : "grams"]] : []),
   ];
   const chosen = unit !== "serving" ? unit : weighed ? "g" : own || "serving", first = unit === "serving" && weighed ? amount * food.grams : amount;
   screen({ food, done, remove, edited, foodId, meal, reopen: () => openAmount(food, options) });
   sheet(food.name, `${fresh ? `<p class="flag">Saved to your foods. Did you eat some? Log it here.</p>` : ""}${food.brand || food.shop || cameFrom(food) ? `<p>${esc([food.brand, food.shop, cameFrom(food)].filter(Boolean).join(" · "))}</p>` : ""}${meal ? "" : triedFlag({ ...food, id: foodId })}
-    <p class="live"><b id="n-kcal"></b>kcal</p><dl class="mini" id="n-rest"></dl>
+    <p class="live"><b id="n-kcal"></b>calories</p><dl class="mini" id="n-rest"></dl>
     <div class="step"><button data-do="less" aria-label="Less">${ICON.minus}</button><input id="amt" inputmode="decimal" autocomplete="off" value="${round(first, 2)}" aria-label="How much"><button data-do="more" aria-label="More">${ICON.plus}</button></div>
-    ${units.length === 1 ? `<input type="radio" name="unit" value="${units[0][0]}" checked hidden><p class="lab" style="text-align:center">${esc(units[0][1])}</p>`
-    : `<div class="seg" role="radiogroup" aria-label="Counted in">${units.map(([u, label]) => `<label><input type="radio" name="unit" value="${u}"${u === chosen ? " checked" : ""}>${esc(label)}</label>`).join("")}</div>`}
+    ${units.length === 1 ? `<input type="radio" name="unit" value="${units[0][0]}" checked hidden><p class="lab" style="text-align:center">${units[0][1]}</p>`
+    : `<div class="seg" style="--n:${units.length === 3 ? 3 : 2}" role="radiogroup" aria-label="Counted in">${units.map(([u, label]) => `<label><input type="radio" name="unit" value="${u}"${u === chosen ? " checked" : ""}><span>${label}</span></label>`).join("")}</div>`}
     <p class="lab" id="n-size" style="text-align:center" hidden></p>
     ${slot ? `<label class="f">${remove ? "Logged to" : "Log it to"}<select id="a-slot">${slotOptions(slot)}</select></label>` : ""}
     <p class="err" id="a-err" role="alert" hidden></p>${more}
     ${edited ? `<p style="padding-top:16px"><button class="txt" data-do="editFood">Edit this food's details</button></p>${spoonOf(food) || food.basic || String(foodId).startsWith("usda-") ? "" : `<p><button class="txt" data-do="editFood" data-spoon="1">Measure in teaspoons or tablespoons</button></p>`}` : ""}${meal ? "" : `<p><button class="txt" data-do="noteFood" id="a-note">${triedOf(S.tried, { ...food, id: foodId }) ? "Change your note about it" : "Add a note, such as “don't buy again”"}</button></p>`}`,
-  `<button class="pri" data-do="amountDone" id="a-go"${button ? "" : ` aria-label="Log to ${esc(slotName(slot).toLowerCase())}"`}>${button || `${ICON.plus}Log`}</button>${fresh ? `<button class="sec" data-do="close" id="a-not">Not now</button>` : ""}${remove ? `<button class="txt bad" data-do="amountRemove">Remove</button>` : ""}`, back);
+  `<button class="pri" data-do="amountDone" id="a-go">${button || `Log to ${esc(slotName(slot))}`}</button>${fresh ? `<button class="sec" data-do="close" id="a-not">Not now</button>` : ""}${remove ? `<button class="txt bad" data-do="amountRemove">Remove</button>` : ""}`, back);
   if (!button) $("a-go").dataset.follows = "slot";
   flow.unit = unitNow();
   setAmount(first);
@@ -590,9 +616,9 @@ function openForm(food, { title = "Create food", id, photo, back = null, onSave,
     ${text("serving", "One serving is", food.serving, 'placeholder="1 slice"')}
     <div class="two">${number("grams", "Size of that serving", food.grams)}<label class="f">In<select id="f-measure"><option value="g">grams</option><option value="ml"${weightUnit({ serving: "", ...food }) === "ml" ? " selected" : ""}>ml</option></select></label></div>
     <div class="two">${number("start", "Opens at", opens.amount)}<label class="f">In<select id="f-startin"><option value="${opens.unit}"></option></select></label></div>
-    <div class="two">${number("kcal", "Energy", food.kcal)}<label class="f">Measured in<select id="f-unit"><option>kcal</option><option>kJ</option></select></label></div>
+    <div class="two">${number("kcal", "Calories", food.kcal)}<label class="f">In<select id="f-unit"><option value="kcal">calories</option><option>kJ</option></select></label></div>
     <div class="three">${number("protein", "Protein, g", food.protein)}${number("carbs", "Carbs, g", food.carbs)}${number("fat", "Fat, g", food.fat)}</div>
-    <h3 class="lab">Teaspoons and tablespoons, if you use them</h3>
+    <h3 class="lab">Teaspoons and tablespoons</h3>
     <div class="two">${number("tea", '1 teaspoon, <span class="u">g</span>', food.spoon && round(food.spoon / 3, 1))}${number("spoon", '1 tablespoon, <span class="u">g</span>', food.spoon)}</div>
     <div class="sum" id="f-size" role="status"></div>
     <button class="sec" data-do="askSpoon" id="f-ask">Check with ${S.ai?.name || "AI"}</button>
@@ -667,11 +693,12 @@ function readForm() {
 /* The meal being made or edited: your own name for it, an optional folder, and its foods */
 function openMeal() {
   screen();
-  const { draft } = flow, sum = total(draft.items), origin = flow.origin === "diary" ? () => { flow = { from: "diary", slot: flow.slot }; openList(); } : null;
-  sheet(draft.id ? "Edit meal" : "Create meal", `<label class="f" style="padding:0">Meal name<input id="m-name" value="${esc(draft.name)}" autocomplete="off" placeholder="Ideal lunch"></label>
+  const { draft } = flow, sum = total(draft.items), origin = flow.origin === "diary" ? () => { flow = { from: "diary", slot: flow.slot, chosen: flow.chosen }; openList(); } : null;
+  sheet(draft.id ? "Edit meal" : "Create meal", `<label class="f" style="padding:0">Meal name<input id="m-name" value="${esc(draft.name)}" autocomplete="off" placeholder="Quick lunch"></label>
     <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">Create folder…</option></select></label>
-    <h3 class="lab">Foods</h3>${draft.items.length ? `<p class="live"><b>${show(sum.kcal)}</b>kcal</p><dl class="mini">${macroCells(sum)}</dl>` : `<p>Add everything that goes into this meal.</p>`}
-    <ul style="padding-top:8px">${draft.items.map((e, i) => `<li><button class="row" data-do="item" data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
+    ${draft.items.length ? `<p class="live" style="padding-top:20px"><b>${show(sum.kcal)}</b>calories</p><dl class="mini" style="padding:0">${macroCells(sum)}</dl>` : ""}
+    <h3 class="lab">Foods</h3>${draft.items.length ? "" : `<p style="padding-bottom:12px">Add everything that goes into this meal.</p>`}
+    <ul>${draft.items.map((e, i) => `<li><button class="row" data-do="item" data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
     <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${!draft.items.length && S.day?.entries.length ? `<button class="sec" data-do="fromDiary" id="m-diary">Choose from your diary</button>` : ""}${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
     <p class="err" id="m-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveMeal">Save meal</button>${draft.id ? `<button class="txt bad" data-do="deleteMeal">Delete</button>` : ""}`, origin);
 }
@@ -679,7 +706,7 @@ function openMeal() {
 const mealNow = ({ name, folder, items }) => JSON.stringify([name, folder || "", items.map((i) => [i.food, i.name, i.amount, i.unit])]);
 function makeMeal(draft) {
   const origin = flow?.from === "diary" ? "diary" : "";
-  flow = { from: "meal", slot: flow?.slot || slotNow(), origin, draft: { name: "", folder: "", items: [], ...draft } };
+  flow = { from: "meal", slot: flow?.slot || slotNow(), chosen: flow?.chosen, origin, draft: { name: "", folder: "", items: [], ...draft } };
   if (draft.id) flow.was = mealNow(flow.draft); // a saved meal, closed as it was, needs no warning
   openMeal();
 }
@@ -741,7 +768,7 @@ function openFolderForm(folder, saved, back) {
   screen({ folder, saved });
   sheet(folder.id ? "Edit folder" : "Create folder", `<label class="f" style="padding:0">Folder name<input id="d-name" value="${esc(folder.name)}" autocomplete="off" placeholder="Keto meals"></label>
     ${S.folders.length > (folder.id ? 1 : 0) ? `<label class="f">Inside<select id="d-parent"><option value="">Nothing, it's a main folder</option>${folderOptions(folder.parent, folder.id)}</select></label>` : ""}
-    <p class="err" id="d-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveFolder">Save folder</button>${folder.id ? `<button class="txt bad" data-do="removeFolder">Remove folder, keep its meals</button>` : ""}`, back);
+    <p class="err" id="d-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveFolder">Save folder</button>${folder.id ? `<button class="txt bad" data-do="removeFolder">Remove folder, keep its meals</button>` : ""}`, back, "short");
   $("d-name").focus();
 }
 
@@ -753,13 +780,16 @@ function openNew(note = "") {
   screen({ ways: true });
   const { code } = flow, camera = !!S.ai?.photos, scan = ON_PHONE && !code;
   const input = (id, more) => `<input class="file" type="file" id="${id}" ${more}>`;
+  // the first way there is becomes the main button
+  const [main, ...others] = [scan && ((look) => `<button class="${look}" data-do="scan" id="new-scan">${ICON.scan}Scan a barcode</button>`),
+    camera && ((look) => `<label class="${look}">${ICON.camera}Take a photo${input("shoot", 'accept="image/*" capture="environment"')}</label>`),
+    camera && (() => `<label class="sec">Choose from your photos${input("choose", `accept="image/jpeg,image/png,image/webp,image/gif"${S.ai.photos > 1 ? " multiple" : ""}`)}</label><small>A nutrition label, your plate, or a screenshot from another food app. ${S.ai.name} fills in the form.</small>`),
+    (look) => `<button class="${look}" data-do="typeIn" id="new-type">${ICON.pencil}Type it in</button>`,
+    () => `<button class="sec" data-do="paste" id="new-paste">${ICON.paste}Paste text</button>`].filter(Boolean);
   sheet("Create food", `${code ? `<p class="flag">${note} Save the food here once, and next time its barcode finds it.</p>` : ""}
-    <p>This saves a food to your list. It isn't logged until you say so.</p>
-    <div class="new">${scan ? `<button class="pri" data-do="scan" id="new-scan">${ICON.scan}Scan a barcode</button>` : ""}
-    ${camera ? `<label class="${scan ? "sec" : "pri"}">${ICON.camera}Take a photo${input("shoot", 'accept="image/*" capture="environment"')}</label>
-    <label class="sec">Choose from your photos${input("choose", `accept="image/jpeg,image/png,image/webp,image/gif"${S.ai.photos > 1 ? " multiple" : ""}`)}</label><small>A nutrition label, your plate, or a screenshot from another food app. ${S.ai.name} fills in the form.</small>` : ""}
-    <button class="${scan || camera ? "sec" : "pri"}" data-do="typeIn" id="new-type">${ICON.pencil}Type it in</button><button class="sec" data-do="paste" id="new-paste">${ICON.paste}Paste text</button></div>
-    <p class="err" id="p-err" role="alert" hidden></p>`, "", toList());
+    <p>This keeps a food in your list. Log it when you eat it.</p>
+    <div class="new">${others.map((way) => way("sec")).join("")}</div>
+    <p class="err" id="p-err" role="alert" hidden></p>`, main("pri"), toList(), "short");
 }
 
 /* Scanning: looks in your own foods first, then in Open Food Facts. A barcode can also be typed. */
@@ -812,12 +842,12 @@ function openFound(q, found) {
 const ON_WEB = /^https?:$/.test(location.protocol); // opened from a folder, there is no address to send
 function openShare(title, items, meal, back) {
   const code = makeCode(items, meal), sum = total(items.map(({ food, ...at }) => ({ ...food, ...at }))), link = ON_WEB ? `${location.origin}${location.pathname}#${code}` : "";
-  const text = `${title}: ${show(sum.kcal)} kcal, protein ${show(sum.protein)} g, carbs ${show(sum.carbs)} g, fat ${show(sum.fat)} g${meal ? "" : ` in ${servingText(items[0].food)}`}\n${link || code}`;
+  const text = `${title}: ${show(sum.kcal)} calories, protein ${show(sum.protein)} g, carbs ${show(sum.carbs)} g, fat ${show(sum.fat)} g${meal ? "" : ` in ${servingText(items[0].food)}`}\n${link || code}`;
+  const copy = (look) => `<button class="${look}" data-do="copyShare" data-what="code" id="s-code">Copy the code</button>`;
   screen({ code: "", share: { text, link, code } });
   sheet(`Share ${title}`, `<p>Whoever opens the link, or pastes the code into their own food log, gets ${meal ? "this meal and its foods" : "all its details"}. Nothing else of yours is in it.</p>
-    <div class="new">${navigator.share ? `<button class="pri" data-do="sendShare">Send it to someone</button>` : ""}
-    ${link ? `<button class="sec" data-do="copyShare" data-what="link" id="s-link">Copy the link</button>` : ""}<button class="${navigator.share ? "sec" : "pri"}" data-do="copyShare" data-what="code" id="s-code">Copy the code</button></div>
-    <label class="f">The code<textarea id="s-text" rows="4" readonly>${esc(code)}</textarea></label>`, "", back);
+    ${link || navigator.share ? `<div class="new">${link ? `<button class="sec" data-do="copyShare" data-what="link" id="s-link">Copy the link</button>` : ""}${navigator.share ? copy("sec") : ""}</div>` : ""}
+    <label class="f">The code<textarea id="s-text" rows="4" readonly>${esc(code)}</textarea></label>`, navigator.share ? `<button class="pri" data-do="sendShare">Send it to someone</button>` : copy("pri"), back, "short");
 }
 const SHARE_ERRORS = { damaged: "That code isn't complete. Copy the whole of it and try again.", newer: "That code is from a newer version of the app. Update yours first." };
 // A code or link from someone else. Nothing is saved until you say so. False when the text has no code in it
@@ -866,8 +896,8 @@ function openTried(t, back = null) {
   screen({ tried: t });
   const text = (key, label, value, more = "") => `<label class="f">${label}<input id="y-${key}" value="${esc(value)}" autocomplete="off" ${more}></label>`;
   sheet(t.id ? "Your note" : "A product you tried", `${text("name", "Product and flavour", t.name, 'placeholder="Protein bar, Vanilla"')}<ul id="y-found"></ul>${text("brand", "Brand, if any", t.brand)}
-    <div class="seg" role="radiogroup" aria-label="Buy it again?">${AGAIN.map(([k, words]) => `<label><input type="radio" name="again" value="${k}"${k === (t.again || "no") ? " checked" : ""}>${words}</label>`).join("")}</div>
-    <h3 class="lab">Why? Tick any</h3><div class="seg" role="group" aria-label="Why">${S.reasons.map(({ id, name, gone }) => { const on = (t.why || "").split(" ").includes(id); return gone && !on ? "" : `<label><input type="checkbox" name="why" value="${esc(id)}"${on ? " checked" : ""}>${esc(name)}</label>`; }).join("")}</div>
+    <div class="seg" style="--n:3" role="radiogroup" aria-label="Buy it again?">${AGAIN.map(([k, words]) => `<label><input type="radio" name="again" value="${k}"${k === (t.again || "no") ? " checked" : ""}>${words}</label>`).join("")}</div>
+    <h3 class="lab">Why? Tick any</h3><div class="seg any" role="group" aria-label="Why">${S.reasons.map(({ id, name, gone }) => { const on = (t.why || "").split(" ").includes(id); return gone && !on ? "" : `<label><input type="checkbox" name="why" value="${esc(id)}"${on ? " checked" : ""}>${esc(name)}</label>`; }).join("")}</div>
     <p class="miss"><button class="txt" data-do="editReasons" id="y-reasons">Add or rename reasons</button></p>
     <label class="f">Note<textarea id="y-note" rows="2">${esc(t.note)}</textarea></label>${text("shop", "Bought at, if you like", t.shop)}${text("barcode", "Barcode, if you like", t.barcode, 'inputmode="numeric"')}
     <p class="err" id="y-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveTried">Save note</button>${t.id ? `<button class="txt bad" data-do="deleteTried">Delete</button>` : ""}`, back);
@@ -950,7 +980,7 @@ function review(list, { photo, back }) {
 function openReview(r) {
   screen({ review: r });
   sheet(`${plural(r.found.length, "food")} found`, `<p>Untick any you don't want.</p><ul style="padding-top:10px">${r.found.map(({ food, on, amount, unit }, i) =>
-    `<li class="tick"><input type="checkbox" id="r-${i}" data-i="${i}"${on ? " checked" : ""}><label for="r-${i}">${esc(food.name || "No name yet")}<small>${esc(amount ? amountText({ ...food, amount, unit }) : servingText(food))} · ${show(amount ? total([{ ...food, amount, unit }]).kcal : food.kcal)} kcal</small></label><button class="txt" data-do="fix" data-i="${i}">Edit</button></li>`).join("")}</ul>
+    `<li class="tick"><input type="checkbox" id="r-${i}" data-i="${i}"${on ? " checked" : ""}><label for="r-${i}">${esc(food.name || "No name yet")}<small>${esc(amount ? amountText({ ...food, amount, unit }) : servingText(food))} · ${show(amount ? total([{ ...food, amount, unit }]).kcal : food.kcal)} calories</small></label><button class="txt" data-do="fix" data-i="${i}">Edit</button></li>`).join("")}</ul>
     ${flow.from === "meal" ? "" : `<label class="chk"><input type="checkbox" id="together"${r.together ? " checked" : ""}>Also save them together as a meal</label>
     <label class="f" id="r-wrap"${r.together ? "" : " hidden"}>Meal name<input id="r-name" value="${esc(r.name)}" autocomplete="off" placeholder="Wednesday lunch"></label>`}
     <p class="err" id="r-err" role="alert" hidden></p>`, `<button class="pri" data-do="keepAll" id="r-go"></button>`, r.back);
@@ -976,13 +1006,12 @@ function openConnect(which = "ChatGPT", problem = "") {
   sheet("Connect an AI", `<p>Which one would you like to use?</p>
     <div class="seg" role="radiogroup" aria-label="Which AI">${["ChatGPT", "Claude"].map((n) => `<label><input type="radio" name="which" value="${n}"${n === which ? " checked" : ""}>${n}</label>`).join("")}</div>
     <h3 class="lab">Free: through your ${which} app</h3><p>Uses the account you already have. The food log hands ${which} your photo or question, you copy the answer, and it fills in the form.</p>
-    <button class="pri" data-do="useApp" id="ai-app" style="margin-top:12px">Use my ${which} app</button>
     <h3 class="lab">Paid: straight into the form</h3><p>No copying. Log in at OpenRouter, a service that links apps to ${which}, and add a little credit there. Each photo or question costs about a cent or less.</p>
     <button class="sec" data-do="login" id="ai-login" style="margin-top:12px">Log in with OpenRouter</button>
     <details${problem ? " open" : ""}><summary>Use an ${company} key instead</summary><p><a href="${keys}" target="_blank" rel="noopener">Make a key at ${company}</a> and paste it here. ${company} charges you for what you use.</p>
       <label class="f">Your ${company} key<input id="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${which === "Claude" ? "sk-ant-…" : "sk-…"}"></label>
       <p class="err" id="ai-err" role="alert" hidden></p><button class="sec" data-do="useKey" id="ai-use" style="margin-top:12px">Connect</button></details>
-    <p style="padding-top:14px"><small>The paid ways aren't part of a ChatGPT or Claude subscription. A key stays on this ${HERE} and never goes into a backup.</small></p>`);
+    <p style="padding-top:14px"><small>The paid ways aren't part of a ChatGPT or Claude subscription. A key stays on this ${HERE} and never goes into a backup.</small></p>`, `<button class="pri" data-do="useApp" id="ai-app">Use my ${which} app</button>`);
   if (problem) fail("ai-err", problem);
 }
 async function keepAi(connection) {
@@ -1049,26 +1078,24 @@ const contents = ({ foods, meals, days, tried }) => { const n = [[foods, "food"]
 // The file is made before the buttons show, because phones only allow sharing straight after a tap
 async function openBackup() {
   screen();
-  sheet("Save a backup", `<p role="status">Getting everything together…</p>`);
+  sheet("Save a backup", `<p role="status">Getting everything together…</p>`, "", null, "short");
   const mine = flow, backup = await makeBackup(S.store, true).catch(() => null);
   if (flow !== mine) return;
   if (!backup) return closeSheet(), toast("Your log couldn't be read just now. Try again.");
   const text = backupText(backup), name = `food-log-backup-${S.today}`;
   const file = new File([text], `${name}.txt`, { type: "text/plain" }); // phones refuse to share a .json file, so it goes as .txt
   Object.assign(flow, { text, file, filename: `${name}.json` });
-  sheet("Save a backup", `<p>One file with everything: ${contents(backup)}.</p>
-    <div class="new">${S.files ? `<button class="pri" data-do="backupFile">Save to this ${HERE}</button>` : ""}
-    ${ON_PHONE && navigator.canShare?.({ files: [file] }) ? `<button class="sec" data-do="backupSend">Send to Drive, email or another app</button>` : ""}
-    <button class="sec" data-do="backupCopy" id="b-copy">Copy it as text</button><textarea class="box" id="b-text" rows="5" readonly hidden aria-label="Backup to copy"></textarea></div>
-    <p><small>Keep it somewhere other than this ${HERE}, such as Google Drive.${S.ai && ON_PHONE ? " It doesn't include your AI key." : ""}</small></p>`);
+  sheet("Save a backup", `<p>One file with everything: ${contents(backup)}. Keep it somewhere other than this ${HERE}, such as Google Drive.${S.ai && ON_PHONE ? " It doesn't include your AI key." : ""}</p>
+    <div class="new">${ON_PHONE && navigator.canShare?.({ files: [file] }) ? `<button class="sec" data-do="backupSend">Send to Drive, email or another app</button>` : ""}
+    <button class="sec" data-do="backupCopy" id="b-copy">Copy it as text</button><textarea class="box" id="b-text" rows="5" readonly hidden aria-label="Backup to copy"></textarea></div>`, S.files ? `<button class="pri" data-do="backupFile">Save to this ${HERE}</button>` : "", null, "short");
 }
 const backedUp = () => { if (ON_PHONE) S.store.putOne("backup", { ...S.backup, at: Date.now() }).catch(() => {}); };
 
 function openRestore(text = "") {
   screen();
-  sheet("Restore a backup", `<label class="pri">Choose the backup file<input class="file" type="file" id="b-file" accept=".json,.txt,application/json,text/plain"></label>
-    <label class="f" for="b-paste">Or paste its text here</label><textarea class="box" id="b-paste" rows="6">${esc(text)}</textarea>
-    <p class="err" id="b-err" role="alert" hidden></p>`, `<button class="sec" data-do="readBackup">Open it</button>`);
+  sheet("Restore a backup", `<p>Choose the file you saved, or paste its text here.</p><textarea class="box" id="b-paste" rows="6" aria-label="The backup's text" style="margin-top:12px">${esc(text)}</textarea>
+    <button class="sec" data-do="readBackup" style="margin-top:12px">Open the text</button>
+    <p class="err" id="b-err" role="alert" hidden></p>`, `<label class="pri">Choose the backup file<input class="file" type="file" id="b-file" accept=".json,.txt,application/json,text/plain"></label>`, null, "short");
   pasteLength = text.length;
 }
 async function openBackupText(text) {
@@ -1081,8 +1108,8 @@ async function openBackupText(text) {
   screen({ data, now });
   sheet("Restore a backup", `<p>${Number.isNaN(made.getTime()) ? "This backup" : `This backup from ${made.toLocaleDateString("en-NZ", { day: "numeric", month: "long", year: "numeric" })}`} holds ${contents(data)}.</p>
     ${empty ? "" : `<p style="padding-top:10px">You already have ${contents(now)} here.</p>`}
-    <div class="new">${empty ? `<button class="pri" data-do="restoreAdd">Restore it</button>`
-    : `<button class="pri" data-do="restoreAdd">Add what's missing</button><small>Keeps everything you have, and fills in the rest from the backup.</small><button class="sec" data-do="restoreAll">Replace everything here</button><small>Makes this log match the backup exactly.</small>`}</div>`, "", () => openRestore());
+    ${empty ? "" : `<p style="padding-top:10px">Adding what's missing keeps everything you have, and fills in the rest from the backup. Replacing makes this log match the backup exactly.</p>
+    <div class="new"><button class="sec" data-do="restoreAll">Replace everything here</button></div>`}`, `<button class="pri" data-do="restoreAdd">${empty ? "Restore it" : "Add what's missing"}</button>`, () => openRestore(), "short");
 }
 async function restore(replace) {
   const { data, now } = flow;
@@ -1102,7 +1129,12 @@ async function restore(replace) {
 /* ---------- What each button does ---------- */
 const typedNow = () => ($("add-q")?.value ?? $("lib-q")?.value ?? $("tr-q")?.value ?? "").trim();
 const act = {
-  tab(el) { S.picked = null; S.tab = el.dataset.tab; limit = 60; draw(); scrollTo(0, 0); },
+  tab(el) {
+    const { tab } = el.dataset, stay = $("sheet").open && S.tab === tab; // Diary, while adding to it: back to where you were
+    if ($("sheet").open) closeSheet();
+    S.picked = null; S.tab = tab; limit = 60; draw();
+    if (!stay) scrollTo(0, 0);
+  },
   day(el) { S.picked = null; showDay(shiftDay(S.date, Number(el.dataset.by))); },
   back() { const back = goBack; back?.(); },
   close: closeSheet,
@@ -1121,7 +1153,7 @@ const act = {
   pour(el) { const date = S.date, by = Number(el.dataset.by) * (num(S.pour) || S.targets.pour || POUR); changeDay(date, (day) => { day.water = Math.max(0, day.water + by); }); },
   water() {
     screen();
-    sheet("Water", `<label class="f" style="padding:0">Water on this day, ml<input id="w-ml" inputmode="decimal" autocomplete="off" value="${S.day?.water || ""}"></label>`, `<button class="pri" data-do="saveWater">Save</button>`);
+    sheet("Water", `<label class="f" style="padding:0">Water on this day, ml<input id="w-ml" inputmode="decimal" autocomplete="off" value="${S.day?.water || ""}"></label>`, `<button class="pri" data-do="saveWater">Save</button>`, null, "short");
     $("w-ml").select();
   },
   saveWater() { const ml = Math.round(num($("w-ml").value) || 0); closeSheet(); changeDay(S.date, (day) => { day.water = ml; }); },
@@ -1131,7 +1163,7 @@ const act = {
     S.picked = null;
     if (!S.foods) return toast(S.broken || "Your foods are still opening. Try again in a moment.");
     S.kind = S.meals.length || S.folders.length ? "meal" : "food";
-    flow = { from: "diary", slot: el.dataset.slot || slotNow() };
+    flow = { from: "diary", slot: el.dataset.slot || slotNow(), chosen: !!el.dataset.slot };
     openList();
   },
   newFood: () => openNew(),
@@ -1165,14 +1197,14 @@ const act = {
       more: `${headed("In this meal")}<ul>${meal.items.map((e) => `<li class="row"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></li>`).join("")}</ul><p style="padding-top:12px"><button class="txt" data-do="editMeal" data-id="${esc(meal.id)}">Edit this meal</button></p>`,
     });
   },
-  quick(el) { // the + on a row: adds it straight away and stays in the list
+  quick(el) { // Log on a row, or Add while making a meal: straight away, and it stays in the list
     const meal = S.meals.find((m) => m.id === el.dataset.id), food = findFood(el.dataset.id);
     if (meal) return logMeal(meal, 1, flow.slot);
     const opens = startOf(food);
     if (flow.from !== "meal") return logFood(food, opens.amount, opens.unit, flow.slot);
     const { items } = flow.draft, item = itemOf(food, opens.amount, opens.unit);
     items.push(item);
-    toast(`${food.name} added to this meal`, "Undo", () => items.splice(items.indexOf(item), 1));
+    toast(`Added to ${thisMeal()}`, "Undo", () => items.splice(items.indexOf(item), 1));
   },
   lookUp() {
     const q = typedNow(), again = flow ? () => openList(q) : closeSheet;
@@ -1218,7 +1250,7 @@ const act = {
   async saveForm() {
     const food = readForm(), { id, onSave, after } = flow, mine = flow;
     if (!food.name) return fail("f-err", "Give the food a name."), $("f-name").focus();
-    if (food.kcal == null) return fail("f-err", "Enter the energy, in kcal or kJ."), $("f-kcal").focus();
+    if (food.kcal == null) return fail("f-err", "Enter the calories, or the kJ."), $("f-kcal").focus();
     if (food.source && !/\./.test(siteOf(food.source))) return fail("f-err", "That web link doesn't look right. Paste the whole address, or leave it empty."), $("f-source").focus();
     const said = gramsIn(food.serving);
     if (said && food.grams && Math.abs(said - food.grams) > said * 0.02) return fail("f-err", `The serving says ${showAmount(said)}, but its size is ${showAmount(food.grams)}. Make them the same.`), $("f-grams").focus();
@@ -1253,7 +1285,7 @@ const act = {
   },
 
   // sharing
-  shareFood() { const now = { ...pick(flow.base, ["basic"]), ...readForm() }, { again } = flow; if (!now.name || now.kcal == null) return fail("f-err", "Give it a name and its energy first."); openShare(now.name, [{ food: now, amount: 1, unit: "serving" }], "", () => again(now)); },
+  shareFood() { const now = { ...pick(flow.base, ["basic"]), ...readForm() }, { again } = flow; if (!now.name || now.kcal == null) return fail("f-err", "Give it a name and its calories first."); openShare(now.name, [{ food: now, amount: 1, unit: "serving" }], "", () => again(now)); },
   shareMeal() { const { draft } = flow, name = draft.name.trim(); if (!name) return fail("m-err", "Give the meal a name."), $("m-name").focus(); openShare(name, draft.items.map((e) => ({ food: { ...pick(findFood(e.food) || {}, ["shop", "barcode"]), ...pick(e, VALUES) }, amount: e.amount, unit: e.unit })), name, openMeal); },
   async sendShare() { try { await navigator.share({ text: flow.share.text }); } catch (e) { if (e?.name !== "AbortError") toast("That didn't send. Copy it instead."); } },
   async copyShare(el) {
@@ -1379,13 +1411,13 @@ const act = {
     openAmount(e, { amount: e.amount, unit: e.unit, button: "Save", back: openMeal, done(amount, unit) { items[i] = { ...e, amount, unit }; openMeal(); }, remove() { items.splice(i, 1); openMeal(); } });
   },
   async saveMeal() {
-    const { draft, origin, slot } = flow, name = draft.name.trim(), id = draft.id || newId(), mine = flow;
+    const { draft, origin, slot, chosen } = flow, name = draft.name.trim(), id = draft.id || newId(), mine = flow;
     if (!name) return fail("m-err", "Give the meal a name."), $("m-name").focus();
     if (!draft.items.length) return fail("m-err", "Add at least one food.");
     if (!(await save(() => S.store.put("meals", id, changed("meals", { ...mealDoc({ ...draft, name, used: draft.used || Date.now() }), id })))) || flow !== mine) return;
     openFolder(draft.folder); // so the meal is in sight the next time you log food
     S.kind = "meal";
-    if (origin === "diary") { flow = { from: "diary", slot }; openList(); } else { flow.kept = true; closeSheet(); shownTab = ""; draw(); }
+    if (origin === "diary") { flow = { from: "diary", slot, chosen }; openList(); } else { flow.kept = true; closeSheet(); shownTab = ""; draw(); }
     toast(`${name} saved`);
   },
   deleteMeal() {
@@ -1542,7 +1574,7 @@ document.addEventListener("input", ({ target: t }) => {
 document.addEventListener("change", ({ target: t }) => {
   if (t.id === "g-swipe") { S.swipe = t.value; saveView(); return; }
   if (t.id === "to") flow.slot = t.value;
-  if (t.id === "a-slot" && $("a-go").dataset.follows) $("a-go").setAttribute("aria-label", `Log to ${slotName(t.value).toLowerCase()}`);
+  if (t.id === "a-slot" && $("a-go").dataset.follows) $("a-go").textContent = `Log to ${slotName(t.value)}`;
   if (t.name === "add-kind" || t.name === "lib-kind") { S.kind = t.value; limit = 60; draw(); }
   if (t.name === "unit") {
     const n = amountNow(), { food } = flow, was = flow.unit;

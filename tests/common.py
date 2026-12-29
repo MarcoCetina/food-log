@@ -9,6 +9,7 @@ SHOTS.mkdir(exist_ok=True)
 PHONE = dict(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
              locale="en-NZ", timezone_id="Asia/Tokyo", color_scheme="light")
 results, errors = [], []
+SHUT = "#sh-x:visible, .page #sh-back:visible"  # leaves whatever is open: the cross of a panel, or the arrow of the log page
 
 
 def ok(what, passed, detail=""):

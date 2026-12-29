@@ -1,4 +1,4 @@
-// Measures the screen that's showing, for screens_test.py: contrast, tap areas, and words that overlap or are cut off. Gives back what's wrong
+// Measures the screen that's showing, for screens_test.py: contrast, tap areas, sizes, and words that overlap or are cut off. Gives back what's wrong
 () => {
   const out = [], root = document.querySelector("dialog[open]") || document.body, vis = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 1;
   const name = (e) => (e.id ? "#" + e.id : e.className?.baseVal ?? (e.className || e.tagName)) + " “" + (e.getAttribute("aria-label") || e.innerText || e.placeholder || "").trim().slice(0, 28).replace(/\n/g, "/") + "”";
@@ -19,6 +19,14 @@
     }
     if (size < 12 && !icon) out.push(`SMALL TEXT ${size}px ${name(e)}`);
     if (field && !e.closest(".pour,.find,.step,.sh")) { const edge = ratio(rgb(cs.borderTopColor), behind(e.parentElement)); if (edge < 3) out.push(`FAINT EDGE ${edge.toFixed(2)} ${name(e)}`); }
+  }
+  // only the sizes and corners at the top of index.html, so no screen drifts away from the others. 8 px is for something inside a box, 5 px for a bar
+  const probe = document.body.appendChild(document.createElement("span")), px = (v) => { probe.style.fontSize = `var(--${v})`; return getComputedStyle(probe).fontSize; }, sizes = ["tiny", "small", "text", "strong", "title", "page", "big"].map(px); probe.remove();
+  for (const e of root.querySelectorAll("*")) {
+    if (!vis(e) || e.closest("svg") || /radio|checkbox|date/.test(e.type)) continue;
+    const cs = getComputedStyle(e), words = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName);
+    if (words && !sizes.includes(cs.fontSize)) out.push(`ANOTHER TEXT SIZE ${cs.fontSize} ${name(e)}`);
+    if (![0, 5, 8, 12, 18].includes(parseFloat(cs.borderTopLeftRadius))) out.push(`ANOTHER CORNER ${cs.borderTopLeftRadius} ${name(e)}`);
   }
   const at = scrollY, inner = document.getElementById("sh-b").scrollTop; // put back at the end
   // how much of the screen each control answers to

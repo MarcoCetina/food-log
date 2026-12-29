@@ -367,6 +367,7 @@ function total(entries) {
 
 // The only rounding there is, for the eye: 1234.44 -> "1,234.4", 41 -> "41". One decimal everywhere, so foods visibly add up to their meal and day
 const show = (n) => (n == null ? "–" : (Math.abs(n) < 0.05 ? 0 : n).toLocaleString("en-NZ", { maximumFractionDigits: 1 }));
+const whole = (n) => show(n == null ? n : Math.round(n)); // for the totals of a day and of a category. A food or a meal keeps its decimal
 const showAmount = (n) => n.toLocaleString("en-NZ", { maximumFractionDigits: 2 });
 
 const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

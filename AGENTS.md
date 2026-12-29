@@ -16,19 +16,24 @@ with one or two plain sentences about what's different.
    in `my-data.js`, and nowhere else. While the project is public, ask before putting anything but foods there. No server, account, sync, analytics or new outside service unless the owner asks.
 4. **Never damage saved data.** Phones hold years of diary. New fields are optional, old records must still open, and past
    days are never rewritten. See "Changing what is kept" in `store.js`.
-5. **Eating a food and making one are separate jobs, and the words say which.** "Log", and the plus in "Lunch +", mean "I ate this".
-   "Create" only saves a food or a meal to the list. "Add" is for putting a food into a meal. Never both jobs in one button.
-   A plus never means open. Something that opens has the down arrow, which turns when it's open. Settings has no main button.
+5. **Three words, one meaning each.** "Log": I ate this. "Create": make a food, a meal or a folder for the list, which never touches the
+   diary. "Add": put a food into a meal ("Add to Quick lunch", or "this meal" until it has a name), or write a note. Never "New", and
+   never two of these jobs in one button. Log and Create also differ in colour and place, because the owner mixed them up when only the
+   word did: **+ Log** is orange, at the bottom right, and only in the Diary, with its place empty on the other pages. **Create food** or
+   **Create meal** (what the switch shows) and **Add note** are white, beside the title of Foods and Tried.
+   The plus in "Lunch +" logs to Lunch. In a list the button is a word: a plus beside the calories looks as if it raises them.
+   A plus never means open. Something that opens has the down arrow, which turns when it's open.
+   Always say "calories", never kcal or energy.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
    uses it when the owner taps Use.
 9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
    amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200.
-10. **Folders for meals are optional** and can sit inside each other. + Log opens at the folder that was open last.
+10. **Folders for meals are optional** and can sit inside each other. Logging opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
-12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, to one decimal, for the
-    eye. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
+12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, for the eye:
+    to one decimal for a food or a meal, and `whole()` to none for the totals of a day or a category. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
 
 13. **Everything can be changed in the app, by hand.** An AI is a faster way, never the only way. Whatever is kept, or comes in through
     `my-data.js`, has a box, a choice or a button on a screen, and so does every list of names (eating categories, reasons). Add a
@@ -129,7 +134,13 @@ website's data after a week unless it's opened from the home screen. Style a con
 **How it should look:** `tests/measure.js` checks each screen for this, in `screens_test.py`. Words need a contrast of 4.5 to 1, and large words,
 icons and the edges of boxes 3 to 1, in both themes. Everything you tap answers to about 44 by 44 px. Nothing overlaps or is cut off.
 Use the colours at the top of `index.html`, never a new one in the middle of a style. Something with an edge can be used; a plain tinted
-box is only a message. Carrot is for the main button and the progress bars. Space separates groups, and thin lines only the rows of a list.
+box is only a message. Carrot is for the main button and the progress bars.
+Text sizes, the corner and the height of what you tap are there too (`--tiny` to `--big`, `--r`, `--tall`): use those, and `measure.js` names
+anything else. The main button is always in `foot` of `sheet()`, at the bottom and never in the middle. `sheet()` has three kinds: "page" for
+logging to a day, which is still the Diary: it keeps the purple top and the menu, and has an arrow back instead of the cross that closes a panel; "short" for a small task; and a whole sheet for a form.
+What's over a target is said in words, not only with a full bar. A switch between a few choices is white with
+the chosen one filled in purple, never tinted like a box to type in. A thin line only goes under a heading, and
+means that what's below belongs to it. Rows in a list are set apart by space, never by that same line.
 
 ## Publishing
 

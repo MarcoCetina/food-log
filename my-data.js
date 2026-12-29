@@ -70,7 +70,21 @@ const MY_DATA = {
 
   // Saved meals: { id, name, folder, items: [["a food's id", "120 g"], ["usda-1105314", "1 serving"]] }. Amounts as in opens, or in
   // "tablespoons" and "teaspoons". usda- and a number is an everyday food from basics.js
-  meals: [],
+  meals: [
+    { id: "choco-snack", name: "Choco Snack", items: [["alternative-dairy-co-barista-soy-milk", "112 ml"], ["better-keto-store-protein-crisps-cocoa", "20 g"]] },
+    { id: "top-sirloin-olive-oil-magic-salt", name: "Top Sirloin, Olive Oil, Magic Salt", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"]] },
+    { id: "pre-workout", name: "Pre Workout", items: [["ehplabs-oxygreens-strawberry-margarita", "5 g"], ["gat-nitraflex-pre-workout-grape", "0.4 servings"], ["muscletech-peak-atp", "1 serving"], ["gat-nitraflex-hydration-blue-raspberry", "1 serving"], ["nutricost-dextrose-unflavoured", "20 g"]] },
+    { id: "breakfast-shake-dymatize", name: "Breakfast Shake, Dymatize", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["strawberries-foodie", "50 g"]] },
+    { id: "breakfast-shake-musashi-plant", name: "Breakfast Shake, Musashi Plant", items: [["musashi-plant-protein-chocolate", "32 g"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["strawberries-foodie", "50 g"]] },
+    { id: "post-workout-dymatize", name: "Post Workout, Dymatize", items: [["dymatize-iso100-gourmet-chocolate", "1.5 servings"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
+    { id: "post-workout-musashi-plant", name: "Post Workout, Musashi Plant", items: [["musashi-plant-protein-chocolate", "48 g"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
+    { id: "chocolate-hazelnut-crunch-pot", name: "Chocolate-Hazelnut Crunch Pot", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["alternative-dairy-co-barista-soy-milk", "40 ml"], ["sweetleaf-sweet-drops-chocolate", "2 servings"], ["better-keto-store-protein-crisps-cocoa", "20 g"], ["choc-zero-dark-cocoa-hazelnut-spread", "10 g"]] },
+    { id: "ideal-dinner-beef", name: "Ideal Dinner Beef", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["farrahs-low-carb-ultra-keto-wrap", "1 serving"]] },
+    { id: "ideal-lunch", name: "Ideal Lunch", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
+    { id: "ideal-dinner-shrimp", name: "Ideal Dinner Shrimp", items: [["shrimp-cooked", "150 g"], ["olivani-extra-virgin-olive-oil", "7.5 ml"], ["sb-magic-salt-original", "0.7 g"]] },
+    { id: "breakfast-protein-shake-v2", name: "Breakfast Protein Shake v2", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["forty-thieves-almond-butter-smooth", "24 g"], ["redmond-re-lyte-lemon-lime", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
+    { id: "macadamia-10", name: "Macadamia 10", items: [["usda-2515378", "18 g"]] },
+  ],
 
   // Products tried: { id, name, brand, shop, barcode, food, again, why, note, at }. again is "no", "maybe" or "yes". why holds ids of
   // reasons with spaces between: "flavour bloated gassy other". food is a food's id. at is the day: "2026-12-30"
