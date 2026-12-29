@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<title>My food log</title>
+<meta name="claude:search" content="A private food diary and calorie counter for one person. Add food by scanning a barcode, photographing a label, pasting a table, searching or typing it in, group foods into named meals and folders, and see the day's calories, macros and water against targets. A deep aubergine header with a large number sits over a white diary ruled like a nutrition label, with orange buttons. Also known as a macro tracker, calorie tracker or MyFitnessPal alternative.">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<!-- The only addresses the app may talk to, so nothing can send your diary or an AI key anywhere else. Add a new service here as well. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.openai.com https://api.anthropic.com https://openrouter.ai; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#451a4c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+@font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF}
+@font-face{font-family:Archivo;src:url(fonts/archivo-ext.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-2BA,U+1E00-1EFF} /* macrons and other accents */
+/* Colours: aubergine header, white page, carrot for every main action. Heavy rules come from nutrition labels.
+   light-dark(a, b) is the light and dark value of each colour. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);
+  --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
+  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--bad:light-dark(#a3230f,#ff9c86)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@supports not (color:light-dark(red,red)){:root{--bg:#fff;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--band:#451a4c;--acc:#ff8a2a;--bad:#a3230f}} /* older phones: light theme only */
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:104px;-webkit-tap-highlight-color:transparent}
+h1,h2,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;min-height:44px}
+svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+a{color:inherit;font-weight:600}
+.wrap{max-width:720px;margin:auto;padding-inline:16px}
+small{font-size:14px;color:var(--mute);font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Buttons */
+.pri,.sec{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:0 18px;min-height:48px;font-weight:700;text-align:center}
+.pri{background:var(--acc);color:var(--on-acc)}
+.sec{border:2px solid var(--ink)}
+.txt{font-weight:600;text-decoration:underline;text-underline-offset:4px;padding:0 4px}
+.txt.bad,.err{color:var(--bad)}
+label.pri,label.sec{cursor:pointer}
+label.pri:has(:focus-visible),label.sec:has(:focus-visible),.seg label:has(:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+
+/* Header: the day and its running total */
+#band{background:var(--band);color:#fff;padding-block:8px 20px}
+#band h1{font-size:34px;font-weight:800;line-height:1.05;padding-top:14px}
+.date{display:flex;align-items:center;justify-content:space-between;margin-inline:-10px}
+.date button{width:48px;display:grid;place-items:center}
+.pick{position:relative;text-align:center;padding:4px 14px;line-height:1.2}
+.pick b{display:block;font-size:19px}
+.pick small{color:var(--band-mute)}
+.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.big{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:0 16px;padding-block:10px 14px}
+.big b{font-size:clamp(64px,20vw,104px);font-weight:800;font-stretch:118%;line-height:.86;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.big span{display:block;color:var(--band-mute);padding-top:14px}
+.big p{text-align:end;font-size:20px;font-weight:700;line-height:1.2;padding-bottom:2px}
+.big p small{display:block;color:var(--band-mute)}
+#band .sec{border-color:#fff}
+.bar{display:block;height:10px;border-radius:5px;background:rgb(255 255 255/.2);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.macros{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding-top:16px}
+.macros .bar{height:5px;margin-top:6px}
+.macros dt{color:var(--band-mute);font-size:14px}
+.macros dd{font-size:18px;font-weight:700}
+.macros small{color:var(--band-mute)}
+.water{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid rgb(255 255 255/.24)}
+.water button:first-child{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
+.water span{flex:1}.water b{font-size:18px}.water small{color:var(--band-mute)}
+.water .bar{height:5px;margin-top:5px}
+#w-more{width:auto;padding-inline:12px;font-weight:700;white-space:nowrap}
+.sq{width:52px;display:grid;place-items:center;border:2px solid #fff;border-radius:12px}
+
+/* Diary: one block per meal, ruled like a nutrition label */
+.meal{border-top:7px solid var(--ink);padding-bottom:22px;margin-top:20px}
+.meal h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:23px;font-weight:800;padding-block:10px 8px}
+.meal h2 b{font-variant-numeric:tabular-nums}
+.meal h2+small{display:block;margin-top:-6px;padding-bottom:9px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 0;border-top:1px solid var(--hair);line-height:1.3;overflow-wrap:anywhere}
+.row small{display:block}
+.row b{font-size:18px;font-variant-numeric:tabular-nums}
+.in{padding-inline-start:18px}
+.tog{display:flex!important;align-items:center;gap:4px}.tog svg{width:18px;height:18px}
+[aria-expanded=true] .tog svg{transform:rotate(180deg)}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;border-top:1px solid var(--hair);padding-top:12px}
+.note{padding-block:28px;color:var(--mute)}
+.hello{display:grid;gap:14px;justify-items:start;padding-top:20px}
+.hello>svg{width:100%;height:auto;max-height:240px;border-radius:16px;background:var(--band)}
+.hello h2{font-size:26px;font-weight:800;line-height:1.1}
+
+/* Bottom bar */
+#tabs{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom,0px)}
+#tabs .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:4px;align-items:center;padding-block:8px}
+#tabs button:not(.pri){display:grid;justify-items:center;font-size:13px;line-height:1.2;color:var(--mute);border-radius:10px;padding-block:3px}
+#t-add{padding:0 6px;white-space:nowrap}
+#tabs [aria-current]{color:var(--ink)!important;font-weight:700}
+#tabs [aria-current] svg{stroke-width:2.6}
+
+/* Sheet: every step of adding or editing opens in here */
+dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--bg);color:var(--ink)}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:rgb(29 16 32/.6)}
+.sh{display:flex;align-items:center;gap:4px;padding:8px 6px 8px 16px;border-bottom:7px solid var(--ink)}
+.sh h2{flex:1;font-size:21px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+.sh button{width:46px;display:grid;place-items:center}
+#sh-back{margin-inline-start:-12px}
+.sh select{font-weight:800;border:0;background:var(--field);border-radius:10px;padding:6px 10px;margin-inline-start:4px;min-height:44px}
+.sb{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px}
+.sf{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;border-top:1px solid var(--hair)}
+.sf .pri{flex:1 1 200px;min-height:52px}
+@media(min-width:700px){dialog{margin:auto;width:560px;height:min(860px,94vh);border-radius:18px}}
+
+/* Finding a food */
+.find{display:flex;align-items:center;gap:8px;background:var(--field);border-radius:12px;padding-inline:12px}
+.find button{width:44px;display:grid;place-items:center;margin-inline-end:-6px}
+.find input{flex:1;border:0;background:none;min-height:50px;outline:0}
+.find:has(:focus-visible){outline:3px solid var(--acc)}
+.miss{padding-top:10px;color:var(--mute)}
+.new{display:grid;gap:10px;padding-top:18px}.new small{padding-bottom:16px}
+.more{display:grid;gap:10px;justify-items:start;padding-top:16px}
+.cam{position:relative;aspect-ratio:4/3;max-height:46vh;width:100%;margin-bottom:12px;border-radius:14px;overflow:hidden;background:#000}
+.cam video{display:block;width:100%;height:100%;object-fit:cover}
+.cam::after{content:"";position:absolute;inset:27% 9%;border:4px solid var(--acc);border-radius:12px} /* where to hold the barcode */
+.lab{font-size:15px;font-weight:700;padding-block:18px 6px}
+.food{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--hair)}
+.food .row{border:0}
+.path{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding-block:10px 2px}
+.path button{padding:0 6px;color:var(--mute);text-align:start}.path svg{width:16px;height:16px;color:var(--mute)}
+.path [aria-current]{color:var(--ink);font-weight:700}
+.first{padding-top:12px}
+.fold{grid-template-columns:auto minmax(0,1fr) auto}
+.plus{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--field)}
+
+/* How much, with the numbers updating as you change it */
+.live{display:flex;align-items:baseline;gap:8px;padding-block:6px 12px;font-size:18px;font-weight:600}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-bottom:18px}.mini dt{font-size:14px;color:var(--mute)}.mini dd{font-weight:700;font-size:18px}
+.live b{font-size:60px;font-weight:800;font-stretch:118%;letter-spacing:-.03em;line-height:.9;font-variant-numeric:tabular-nums}
+.step{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;gap:8px}
+.step button,.step input{height:64px;border-radius:14px;background:var(--field);border:0;display:grid;place-items:center;text-align:center}
+.step input{font-size:30px;font-weight:800;width:100%}
+.seg{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
+.seg label{flex:1 1 40%;position:relative;display:grid;place-items:center;min-height:46px;padding:4px 10px;border-radius:12px;border:2px solid var(--hair);text-align:center;line-height:1.2;cursor:pointer}
+.seg label:has(:checked){border-color:var(--ink);font-weight:700}
+.seg input{position:absolute;opacity:0}
+
+/* Forms */
+.f{display:block;font-weight:600;font-size:15px;padding-top:14px}
+.f input,.f select,.f textarea{display:block;width:100%;margin-top:5px;min-height:48px;border-radius:10px;border:2px solid transparent;background:var(--field);padding:8px 12px;font-weight:400;font-size:16px}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--acc);outline:0}
+.two,.three{display:grid;gap:0 10px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+details{margin-top:18px;border-top:1px solid var(--hair)}
+summary{font-weight:600;min-height:48px;display:flex;align-items:center;cursor:pointer}
+summary::after{content:"+";margin-inline-start:auto;font-size:24px}details[open] summary::after{content:"–"}
+.thumb{display:block;width:100%;max-height:210px;object-fit:contain;background:var(--field);border-radius:12px;margin-bottom:10px}
+.flag{background:var(--field);border-radius:10px;padding:10px 12px;margin-bottom:6px}
+.err{font-weight:600;padding-top:10px}
+textarea{resize:vertical}
+.box{display:block;width:100%;min-height:48px;border-radius:10px;border:2px solid transparent;background:var(--field);padding:8px 12px;font-size:16px}
+.box:focus{border-color:var(--acc);outline:0}
+.file{position:absolute;opacity:0;width:1px;height:1px}
+.steps{counter-reset:n;display:grid;gap:26px}
+.steps li{counter-increment:n;display:grid;gap:10px;justify-items:start}
+.steps li>*{width:100%}.steps .sec{width:auto}
+.steps p:first-child::before{content:counter(n) ". ";font-weight:800}
+.wait{display:grid;gap:14px;justify-items:center;text-align:center;padding-block:26px}
+.wait i{width:200px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--field) 25%,var(--acc) 50%,var(--field) 75%) 0/200% 100%;animation:run 1.4s linear infinite}
+@keyframes run{from{background-position:200% 0}to{background-position:0 0}}
+.tick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair)}
+.tick input,.chk input{width:24px;height:24px;accent-color:var(--acc)}
+.tick small{display:block}
+.chk{display:flex;gap:12px;align-items:center;min-height:48px;margin-top:14px;font-weight:600}
+.goals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.sum{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;font-weight:600}.sum:not(:empty){margin-top:14px;padding:8px 8px 8px 12px;min-height:52px;border-radius:10px;background:var(--field)}
+.sum small{display:block;font-weight:400}#f-ask{margin-top:12px}.f input:read-only{color:var(--mute)}
+.set p{padding-bottom:12px;max-width:60ch}
+
+/* Short messages, with Undo where it helps */
+#toast{position:fixed;inset:auto 12px 92px;margin:auto;max-width:460px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 8px 4px 16px;min-height:52px;font-weight:600;z-index:5}
+dialog #toast{bottom:16px}dialog .sf:not([hidden])~#toast{bottom:92px}
+#toast button{padding:0 12px;color:light-dark(#ffb06e,#a34700);font-weight:700}
+</style>
+</head>
+<body>
+<header id="band"><div class="wrap" id="top"></div></header>
+<main class="wrap" id="view"></main>
+<nav id="tabs" aria-label="Sections"><div class="wrap">
+  <button data-do="tab" data-tab="diary" id="t-diary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg>Diary</button>
+  <button data-do="tab" data-tab="foods" id="t-foods"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0zM8 7.5c0-2 2-2 2-4M13 7.5c0-2 2-2 2-4"/></svg>Foods</button>
+  <button data-do="tab" data-tab="settings" id="t-settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>Settings</button>
+  <button class="pri" data-do="add" id="t-add">Log food</button>
+</div></nav>
+<dialog id="sheet" aria-labelledby="sh-t">
+  <div class="sh">
+    <button id="sh-back" data-do="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button>
+    <h2 id="sh-t"></h2>
+    <button data-do="close" id="sh-x" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="sb" id="sh-b"></div>
+  <div class="sf" id="sh-f"></div>
+</dialog>
+<dialog id="hand" aria-labelledby="hand-t">
+  <div class="sh"><h2 id="hand-t"></h2><button id="hand-x" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sb" id="hand-b"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<!-- order matters: each file uses the ones above it -->
+<script src="basics.js"></script>
+<script src="foods.js"></script>
+<script src="store.js"></script>
+<script src="online.js"></script>
+<script src="ai.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

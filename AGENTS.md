@@ -1,0 +1,84 @@
+# My food log: guide for whoever changes this app
+
+This is the one guide for every AI and every developer. ChatGPT (Codex) reads `AGENTS.md`; Claude reads `CLAUDE.md`,
+which only points here. Keep it that way: put anything worth knowing in this file, so neither AI knows more than the other.
+
+A private food diary for one person: calories, protein, carbs, fat and water against daily targets. It's a web app
+installed on an Android phone. The owner usually asks for changes from a phone and may not read code there, so finish
+with one or two plain sentences about what's different.
+
+## Rules the owner has set
+
+1. **Everything needs to be simple.** Fewer words, fewer settings, fewer taps. When in doubt, leave it out.
+2. **It works fully without AI and without a connection.** AI is an extra. No AI button or wording shows anywhere until
+   one is connected; the exceptions are Settings > AI helper and the tip under Paste text. Check `S.ai` before drawing one.
+3. **The data lives on the phone.** No server, account, sync, analytics or new outside service unless the owner asks.
+4. **Never damage saved data.** Phones hold years of diary. New fields are optional, old records must still open, and past
+   days are never rewritten. See "Changing what is kept" in `store.js`.
+5. **Logging and making a food are separate jobs.** "Log" always means "I ate this". "New food" only saves a food to the
+   list. Never mix the two on one screen or in one button.
+6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
+7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
+8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
+   uses it when the owner taps Use.
+9. **Liquids and water are in ml.** No glasses or cups for water.
+10. **Folders for meals are optional** and can sit inside each other. Log food opens at the folder that was open last.
+11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
+
+## How the code works
+
+Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install, so any AI or developer can change it.
+
+| File | What it does |
+| --- | --- |
+| `index.html` | The page and all styles. Its Content-Security-Policy lists every outside address the app may talk to |
+| `app.js` | The screens. Its first comment says where to make common changes |
+| `foods.js` | Food logic without any screen: reading pasted text, adding up, search, spoons |
+| `store.js` | Where everything is kept, what each record holds, backup and restore |
+| `online.js` | Barcodes and Open Food Facts |
+| `ai.js` | The optional AI helper, with one entry for each company |
+| `basics.js` | 144 everyday foods from USDA, written by `tools/build_basics.py` |
+| `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/` | What makes it an app that opens offline |
+
+- Comments are short but specific, so any developer can follow the code: say why, or what isn't obvious.
+- A button runs `act.<its data-do>()` in `app.js`. A new screen starts with `screen()` and shows itself with `sheet()`.
+- All text from food names, pasted replies, backups and the internet goes through `esc()` before it becomes HTML.
+- A new file has to be added in four places: `index.html`, `FILES` in `sw.js`, `tools/make_site.sh` and the table above.
+- Personal data (backups, spreadsheets, keys) never goes into this project.
+
+## Try it and test it
+
+```
+python3 -m http.server 8000        then open http://localhost:8000
+node tests/logic_test.js           numbers, pasted text, barcodes, backups
+python3 tests/phone_test.py        the whole app on a phone, without AI, with each AI, and offline
+python3 tests/inside_claude_test.py  the copy that runs inside Claude
+```
+
+The browser tests need `pip install playwright pillow` and `playwright install chromium`. They use stand-ins, so they
+cost nothing and need no connection. Pictures of the screens land in `tests/shots/`: look at the ones you changed. Every
+change comes with a check for it, and all three must pass.
+
+## Publishing
+
+Pushing to `main` runs the tests and then publishes to GitHub Pages (`.github/workflows/check-and-publish.yml`). The phone
+fetches the new version by itself and offers to open it. The diary isn't touched.
+
+The same files can also run as a private page inside Claude, where `window.claude` gives them a database and Claude itself.
+`sh tools/make_claude_copy.sh` makes that copy in `_claude/`.
+
+## The backup file
+
+One JSON file holds everything, one record per line, so any other app can take over:
+`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days}`. The top of `store.js` explains each field.
+Values are for one serving; `grams` means ml for liquids.
+
+## Idea for later: logging in with a ChatGPT account
+
+Since September 2026, OpenAI lets open-source and locally run apps use a person's own ChatGPT plan ("Sign in with
+ChatGPT"). It needs a program on the device that listens at `http://127.0.0.1:1455/auth/callback`, which a web page can't do.
+A small Android app around these same files could. Requests then go to `https://api.openai.com/v1/responses` with
+`store: false` and `stream: true`, as one more way to connect in `ai.js`.
+Guide: https://developers.openai.com/siwc/token-sharing-open-source
+Anthropic doesn't allow other apps to use a Claude subscription, so Claude stays with its own app, OpenRouter or a key:
+https://code.claude.com/docs/en/legal-and-compliance

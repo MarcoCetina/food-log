@@ -1,0 +1,31 @@
+# My food log
+
+A simple, private food diary for calories, macros and water. It runs on your phone, keeps everything there, and works
+without a connection, an account or any AI.
+
+- Scan a barcode, search, or type a food in once. After that it's in your list.
+- Group foods into meals with your own names, in folders if you like.
+- See calories, protein, carbs, fat and water against your own targets.
+- Save one backup file and restore it on any phone or computer. Or download the diary for a spreadsheet or Power BI.
+- Optional: connect ChatGPT or Claude to read photos of labels and meals.
+
+## Put it on a phone
+
+Open the app's web address in Chrome, then choose **Install** in the app's Settings, or **Add to home screen** in
+Chrome's menu.
+
+## Change it with ChatGPT or Claude
+
+Both work on this same project, and both read the same guide ([AGENTS.md](AGENTS.md)), so you can switch whenever you like.
+
+- **ChatGPT:** open Codex, choose this repository, and say what you'd like changed.
+- **Claude:** open Code, choose this repository, and say what you'd like changed.
+
+Each change is tested first. When the tests pass it's published, and the app on your phone offers the new version. Your
+foods and diary stay as they are.
+
+## Where the food data comes from
+
+Everyday foods are from [USDA FoodData Central](https://fdc.nal.usda.gov/) (public domain). Barcodes and online search use
+[Open Food Facts](https://openfoodfacts.org/), under the Open Database Licence. The typeface is Archivo, under the SIL Open
+Font Licence (`fonts/LICENSE.txt`).

@@ -1,0 +1,55 @@
+# Runs the tests on every change. When they pass on the main branch, publishes the app to GitHub Pages.
+# So a change that breaks something never reaches the phone, whoever or whichever AI made it.
+name: Check and publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Logic
+        run: node tests/logic_test.js
+      - name: Get a browser
+        run: |
+          pip install playwright pillow
+          playwright install --with-deps chromium
+      - name: The app on a phone
+        run: python tests/phone_test.py
+      - name: The copy inside Claude
+        run: python tests/inside_claude_test.py
+      - name: Keep the pictures if something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: tests/shots
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh tools/make_site.sh "$GITHUB_SHA"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: pages
+        uses: actions/deploy-pages@v5

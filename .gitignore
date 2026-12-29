@@ -1,0 +1,9 @@
+_site/
+tests/shots/
+__pycache__/
+# Personal data never belongs in the project
+food-log-backup*
+food-diary*.csv
+my-foods*.csv
+my-meals*.csv
+_claude/

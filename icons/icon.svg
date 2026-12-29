@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app's icon: a nutrition label on aubergine. The other icon files are pictures of this one. -->
+  <rect width="512" height="512" fill="#451a4c"/>
+  <g transform="rotate(-5 256 256)">
+    <rect x="138" y="104" width="236" height="304" rx="20" fill="#fff"/>
+    <g fill="#1d1020"><rect x="166" y="134" width="180" height="38" rx="4"/><rect x="166" y="194" width="180" height="16" rx="3"/>
+      <rect x="166" y="234" width="100" height="16" rx="3"/><rect x="304" y="234" width="42" height="16" rx="3"/>
+      <rect x="166" y="274" width="76" height="16" rx="3"/><rect x="304" y="274" width="42" height="16" rx="3"/></g>
+    <rect x="166" y="318" width="180" height="56" rx="8" fill="#ff8a2a"/>
+  </g>
+</svg>
