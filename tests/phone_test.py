@@ -2,7 +2,7 @@
 Open Food Facts and the AI companies are replaced by stand-ins, so nothing here uses the internet or costs anything.
 Run it from anywhere: python3 tests/phone_test.py"""
 import base64, hashlib, json, re, subprocess, urllib.parse
-from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, ok, serve
+from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_foods, ok, serve
 from PIL import Image
 
 ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
@@ -77,11 +77,12 @@ class Internet:
 with chrome() as b:
     site = serve(ROOT)
 
-    def phone(**more):
+    def phone(mine=(), **more):
         """A phone that has never opened the app."""
         ctx = b.new_context(**PHONE, user_agent=ANDROID, service_workers="block", permissions=["clipboard-read", "clipboard-write", "camera"], **more)
         ctx.add_init_script(READER)
         net, page = Internet(ctx), ctx.new_page()
+        ctx.mine = my_foods(ctx, *mine)
         listen(page)
         page.goto(site)
         page.wait_for_selector("#add-lunch")
@@ -108,10 +109,10 @@ with chrome() as b:
     ok("the camera is on", pg.evaluate("document.getElementById('cam').videoWidth") > 0)
     pg.evaluate("window.__barcode = '3017620422004'"); pause(500); ok("a misread code is ignored", pg.is_visible("#cam"))
     pg.evaluate("window.__barcode = '3017620422003'"); pg.wait_for_selector("#f-name")
-    ok("barcode fills in the form", [pg.input_value(f"#f-{k}") for k in ("name", "brand", "serving", "grams", "kcal", "protein")] == ["Nutella", "Ferrero", "15 g", "15", "80.9", "0.95"], [pg.input_value(f"#f-{k}") for k in ("name", "brand", "serving", "grams", "kcal", "protein")])
+    ok("barcode fills in the form", [pg.input_value(f"#f-{k}") for k in ("name", "brand", "serving", "grams", "kcal", "protein")] == ["Nutella", "Ferrero", "15 g", "15", "80.85", "0.945"], [pg.input_value(f"#f-{k}") for k in ("name", "brand", "serving", "grams", "kcal", "protein")])
     ok("says where the numbers are from", "openfoodfacts.org" in sheet()); ok("spoon check needs an AI, so it's hidden", not pg.is_visible("#f-ask")); shot("04-scanned")
     pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt"); pg.click("#a-go"); pause()
-    ok("logged from a barcode", kcal() == "81" and food("Nutella")["barcode"] == "3017620422003", kcal())
+    ok("logged from a barcode", kcal() == "80.9" and food("Nutella")["barcode"] == "3017620422003", kcal())
 
     before = len(net.asked); pg.click("#t-add"); pause(); pg.click("#add-scan"); pg.wait_for_selector("#amt")
     ok("next time the barcode finds your own food, without the internet", "Nutella" in pg.inner_text("#sh-t") and len(net.asked) == before, net.asked[before:]); pg.click("#sh-x"); pause()
@@ -133,7 +134,7 @@ with chrome() as b:
     pg.click("#t-diary"); pause(); pg.click("#add-lunch"); pause(); pg.fill("#add-q", "weet"); pause(150)
     ok("search offers the free database, not an AI", pg.is_visible("#a-online") and pg.locator("#a-ask").count() == 0); shot("06-search")
     pg.click("#a-online"); pg.wait_for_selector("[data-do=onlineFood]"); shot("07-online"); ok("asks for names in English", net.asked[-1]["query"]["langs"] == "en" and net.asked[-1]["query"]["q"] == "weet", net.asked[-1]["query"]); ok("results without doubles or blanks", pg.locator("[data-do=onlineFood]").count() == 1 and "Sanitarium" in sheet(), sheet())
-    pg.click("[data-do=onlineFood]"); pg.wait_for_selector("#f-name"); ok("a result opens the form", pg.input_value("#f-serving") == "2 biscuits (33 g)" and pg.input_value("#f-kcal") == "116.8", pg.input_value("#f-kcal"))
+    pg.click("[data-do=onlineFood]"); pg.wait_for_selector("#f-name"); ok("a result opens the form", pg.input_value("#f-serving") == "2 biscuits (33 g)" and pg.input_value("#f-kcal") == "116.82", pg.input_value("#f-kcal"))
     pg.click("#sh-back"); pause(); ok("Back returns to the results", pg.locator("[data-do=onlineFood]").count() == 1); pg.click("[data-do=onlineFood]"); pg.wait_for_selector("#f-name"); pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt"); pg.click("#a-go"); pause()
     pg.click("#add-lunch"); pause(); pg.fill("#add-q", "zzzz"); pause(150); pg.click("#a-online"); pause(500); ok("nothing online: says so, and keeps the search", "nothing called" in pg.inner_text("#toast") and pg.input_value("#add-q") == "zzzz", pg.inner_text("#toast")); pg.click("#sh-x"); pause()
 
@@ -143,7 +144,7 @@ with chrome() as b:
     pg.click("#t-settings"); pause(); pg.fill("#g-kcal", "1705"); pg.press("#g-kcal", "Tab"); pause(); shot("08-settings")
     settings = pg.inner_text("#view"); ok("Settings: on this phone, no backup yet, AI optional", "kept on this phone and nowhere else" in settings and "Last backup: never" in settings and "the app does everything without one" in settings, settings)
     pg.click("#t-diary"); pause(); pg.click("#w-more"); pause(); total = kcal()
-    pg.reload(); pg.wait_for_selector("#add-lunch"); pause(400); ok("everything is still there after closing the app", kcal() == total == "198" and "250" in pg.inner_text(".water"), (kcal(), total))
+    pg.reload(); pg.wait_for_selector("#add-lunch"); pause(400); ok("everything is still there after closing the app", kcal() == total == "197.7" and "250" in pg.inner_text(".water"), (kcal(), total))
 
     # ---------- backups, and moving to a new phone ----------
     pg.evaluate("""() => new Promise((done) => { const o = indexedDB.open("my-food-log"); o.onsuccess = () => { const t = o.result.transaction("one", "readwrite"); t.objectStore("one").put({ id: "backup", data: { since: Date.now() - 20 * 86400000 } }); t.oncomplete = () => { o.result.close(); done(); }; }; })""")
@@ -174,7 +175,7 @@ with chrome() as b:
     pg.click("#ai-app"); pause(400); ok("connected to the app", "ChatGPT is connected, through its app on this phone" in pg.inner_text("#ai-box"), pg.inner_text("#ai-box"))
     copy = lambda text: pg.evaluate("(text) => navigator.clipboard.writeText(text)", text)
     pg.click("#t-foods"); pause(); pg.click("#t-add"); pause(); pg.set_input_files("#shoot", LABEL); pg.wait_for_selector("#hand-send"); shot("17-hand-over"); pg.click("#hand-send"); pause(400); given = pg.evaluate("window.__shared")
-    ok("hands over the photo with the instructions", given["files"][0][:2] == ["food-1.jpg", "image/jpeg"] and given["files"][0][2] < 500000 and "Never guess a number" in given["text"] and pg.evaluate("navigator.clipboard.readText()") == given["text"], given["files"])
+    ok("hands over the photo with the instructions", given["files"][0][:2] == ["food-1.jpg", "image/jpeg"] and given["files"][0][2] < 500000 and "Never guess a number" in given["text"] and pg.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n") == given["text"], given["files"])
     pg.click("#hand-paste"); pause(); ok("pasting too early is explained", "still the question" in pg.inner_text("#hand-err"), pg.inner_text("#hand-b")); copy("see you at 7"); pg.click("#hand-paste"); pause(); ok("so is pasting something else", "no answer in that" in pg.inner_text("#hand-err"))
     copy("Here it is:\n```json\n" + json.dumps(READING) + "\n```"); pg.evaluate("window.dispatchEvent(new Event('focus'))"); pg.wait_for_selector("#f-name"); pause(); ok("coming back with the answer copied fills in the form", pg.input_value("#f-name") == "Greek yoghurt" and not pg.is_visible("#hand"))
     pg.fill("#f-brand", "Typed by me"); pg.click("#f-ask"); pg.wait_for_selector("#hand-send"); pg.click("#hand-x"); pause(); ok("closing it leaves the form as it was", pg.input_value("#f-brand") == "Typed by me" and not pg.is_visible("#f-use") and pg.is_enabled("#f-ask"), pg.inner_text("#f-size"))
@@ -228,20 +229,90 @@ with chrome() as b:
     look("new-food", ["#hello-new"]); look("scan", ["#new-scan"]); pg.click("#sh-x"); look("backup", ["#t-settings", "#d-backup"]); pg.click("#sh-x"); look("restore", ["#d-restore"]); pg.click("#sh-x"); look("connect", ["#ai-on", "#sheet summary"])
     pg.click("#ai-app"); pause(); pg.fill("#g-kcal", "2000"); pg.click("#t-foods"); pause(); pg.fill("#lib-q", "pad thai"); pause(150); look("hand-over", ["#l-ask"], "hand-b"); ctx.close()
 
+    # ---------- the amount is exact: a 300 g food changed to 50 g ----------
+    ctx, net, pg = phone(); pg.click("#hello-new"); pause(); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Kumara", shop="Foodie", serving="300 g", kcal="244", protein="4", carbs="61", fat="0.6").items()]; pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
+    ok("says where you buy it", "Foodie" in sheet() and food("Kumara")["shop"] == "Foodie", sheet())
+    ok("a weighed food opens in grams, not servings", pg.input_value("#amt") == "300" and pg.locator(".seg [value=serving]").count() == 0 and pg.inner_text("#n-kcal") == "244", (pg.input_value("#amt"), pg.inner_text("#n-kcal")))
+    pg.fill("#amt", "50"); shot("18-exact"); ok("typing 50 is 50 g", pg.inner_text("#n-kcal") == "40.7", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
+    ok("food, breakfast to dinner and day agree", kcal() == "40.7" and pg.inner_text("section.meal h2 b") == "40.7" and pg.inner_text("#diary .row b") == "40.7", kcal())
+    pg.locator("#diary .row", has_text="Kumara").click(); pause(); ok("opens again on 50 g", pg.input_value("#amt") == "50"); pg.fill("#amt", "120"); pg.click("#a-go"); pause(); ok("changing it changes every total", kcal() == "97.6" and pg.inner_text("section.meal h2 b") == "97.6", kcal())
+    entry = saved("days")[0]["entries"][0]; ok("what's kept is exact", entry["amount"] == 120 and entry["unit"] == "g" and entry["kcal"] == 244 and entry["grams"] == 300, entry)
+    before = saved("foods")[0]; pg.click("#add-snacks"); pause(); pg.fill("#add-q", "foodie"); pause(150); pg.locator("#add-found .row", has_text="300 g").click(); pause(150); first = pg.input_value("#amt"); pg.fill("#amt", "2"); pg.click("#a-go"); pause(); after, tiny = saved("foods")[0], saved("days")[0]["entries"][-1]
+    ok("logging 2 g leaves the 300 g food as it was", first == "300" and {**before, "used": 0} == {**after, "used": 0} and after["grams"] == 300 and after["kcal"] == 244 and tiny["amount"] == 2 and kcal() == "99.2", (first, after, tiny, kcal()))
+    pg.click("#add-snacks"); pause(); pg.fill("#add-q", "kumara"); pause(150); pg.locator("#add-found .row", has_text="300 g").click(); pause(150); ok("and it opens on 300 g next time", pg.input_value("#amt") == "300" and pg.inner_text("#n-kcal") == "244"); pg.click("#sh-x"); pause(); pg.locator("#diary .row", has_text="2 g").click(); pause(); pg.click("[data-do=amountRemove]"); pause()
+    pg.click("#t-foods"); pause(); pg.click("#t-add"); pause(); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Rice bowl", serving="1 bowl (300 g)", kcal="244").items()]; pg.click("[data-do=saveForm]"); pause(); pg.click("#t-diary"); pause()
+    pg.click("#add-dinner"); pause(); pg.fill("#add-q", "rice bowl"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.locator(".seg label", has_text="grams").click(); pg.fill("#amt", "50"); pg.locator(".seg label", has_text="bowl").click()
+    ok("switching units keeps 50 g exactly", pg.input_value("#amt") == "0.17" and pg.inner_text("#n-kcal") == "40.7", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause(); ok("and logs it exactly", abs(saved("days")[0]["entries"][-1]["amount"] * 300 - 50) < 0.001 and kcal() == "138.3", (saved("days")[0]["entries"][-1]["amount"], kcal())); ctx.close()
+
+    # ---------- your own foods, changed by an AI in my-foods.js: the phone follows, and the diary doesn't move ----------
+    shake = dict(id="shake", name="Test shake, Vanilla", brand="Gym", shop="Costco", serving="1 scoop", grams=30, kcal=120, protein=25, carbs=2, fat=1)
+    ctx, net, pg = phone([shake]); again = lambda **new: (ctx.mine.__setitem__(0, {**ctx.mine[0], **new}), pg.reload(), pg.wait_for_selector("#add-lunch"), pause(400))
+    listed = lambda: (pg.click("#t-foods"), pause(150), pg.fill("#lib-q", "test shake"), pause(150), pg.locator("#lib-found .row", has_text="Test shake").all_inner_texts())[-1]
+    ok("a first-time phone still says hello", pg.is_visible("#hello-new")); ok("your own food is ready to use", "Costco" in listed()[0] and listed()[0].endswith("120"), listed())
+    pg.click("#t-diary"); pause(); pg.click("#add-lunch"); pause(); pg.fill("#add-q", "test shake"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); ok("logged", kcal() == "120")
+    pg.click("[data-do=add][data-slot=dinner]"); pause(); pg.fill("#add-q", ""); pause(150); pg.locator("[name=add-kind][value=meal]").check(force=True); pause(150); pg.click("#a-newmeal"); pause(150); pg.fill("#m-name", "After gym"); pg.click("[data-do=addItem]"); pause(150); pg.fill("#add-q", "test shake"); pause(150); pg.click("#add-found [data-do=quick]"); pg.click("#sh-back"); pause(150); pg.click("[data-do=saveMeal]"); pause(); pg.click("#sh-x") if pg.is_visible("#sh-x") else None; pause()
+    again(kcal=130); ok("a new number reaches the list, and the diary keeps its own", listed()[0].endswith("130") and (pg.click("#t-diary"), pause(), kcal())[-1] == "120")
+    pg.click("#t-foods"); pause(150); pg.fill("#lib-q", "after gym"); pause(150); ok("a saved meal gets the new number", pg.locator("#lib-found .row", has_text="After gym").inner_text().endswith("130"), pg.inner_text("#lib-found"))
+    listed(); pg.locator("#lib-found .row", has_text="Test shake").first.click(); pause(150); pg.fill("#f-kcal", "125"); pg.click("[data-do=saveForm]"); pause(); again(); ok("a change in the app stays", listed()[0].endswith("125"), listed())
+    again(kcal=140); ok("until the project changes again", listed()[0].endswith("140"), listed())
+    pg.locator("#lib-found .row", has_text="Test shake").first.click(); pause(150); pg.click("[data-do=deleteFood]"); pause(); again(kcal=150); ok("deleted stays deleted", listed() == [], listed()); ctx.close()
+
+    # ---------- Opens at: only fills in the box, in the food's own unit ----------
+    beef = dict(id="beef", name="Beef, cooked", serving="100 g", grams=100, opens="100 g", kcal=188, protein=30, carbs=0, fat=6.5); ctx, net, pg = phone([beef])
+    pick = lambda slot="lunch": (pg.click("#t-diary"), pause(150), pg.click(f"#add-{slot}"), pause(), pg.fill("#add-q", "beef, cooked"), pause(150), pg.locator("#add-found .row", has_text="Beef, cooked").first.click(), pause(150))
+    edit = lambda: (pg.click("#t-foods"), pause(150), pg.fill("#lib-q", "beef, cooked"), pause(150), pg.locator("#lib-found .row", has_text="Beef, cooked").first.click(), pause(150))
+    unit = lambda: (pg.input_value("#f-start"), *sorted(pg.locator("#f-startin option").all_inner_texts(), key=lambda x: x != pg.locator("#f-startin option:checked").inner_text()))
+    box = lambda: (pg.input_value("#amt"), pg.inner_text("#n-kcal"), pg.inner_text("#n-rest").split()); pick(); ok("opens at 100 g", box()[:2] == ("100", "188"), box()); pg.click("#a-go"); pause()
+    edit(); ok("Opens at says its unit", unit() == ("100", "grams"), unit()); pg.fill("#f-start", "5"); shot("23-opens-at"); pg.click("[data-do=saveForm]"); pause()
+    beefs = [f for f in saved("foods") if f["name"] == "Beef, cooked"]; ok("the food itself is still 188 per 100 g", len(beefs) == 1 and [beefs[0][k] for k in ("serving", "grams", "kcal", "protein", "fat")] == ["100 g", 100, 188, 30, 6.5], beefs); ok("and what was logged before too", (pg.click("#t-diary"), pause(), kcal())[-1] == "188", kcal())
+    pick("dinner"); ok("now opens at 5 g, with everything worked out for 5 g", box() == ("5", "9.4", ["Protein", "1.5", "g", "Carbs", "0", "g", "Fat", "0.3", "g"]), box()); pg.fill("#amt", "250"); ok("and any other amount is right", box()[1] == "470", box()); pg.fill("#amt", "5"); pg.click("#a-go"); pause(); ok("the day adds up", kcal() == "197.4", kcal())
+    pg.click("#add-snacks"); pause(); pg.fill("#add-q", "beef, cooked"); pause(150); pg.locator("#add-found [data-do=quick]").first.click(); pause(); pg.click("#sh-x"); pause(); ok("the + adds 5 g as well", kcal() == "206.8", kcal())
+    edit(); pg.fill("#f-serving", "50 g"); ok("the size follows the serving, and it still opens at 5 g", pg.input_value("#f-grams") == "50" and pg.input_value("#f-start") == "5"); pg.fill("#f-grams", "200"); ok("and the serving follows the size", pg.input_value("#f-serving") == "200 g", pg.input_value("#f-serving"))
+    pg.fill("#f-serving", "1 plate"); ok("still 5 g when the serving gets a name, and servings can be picked", unit() == ("5", "grams", "servings"), unit()); pg.fill("#f-serving", "1 plate (300 g)"); pg.fill("#f-grams", "200"); pg.click("[data-do=saveForm]"); pause(); ok("a serving that contradicts its size isn't saved", "Make them the same" in pg.inner_text("#f-err"), pg.inner_text("#f-err")); ctx.close()
+    # a food counted in scoops can open in servings or in grams
+    ctx, net, pg = phone([dict(id="beef", name="Beef, cooked", serving="1 scoop", grams=32, kcal=120, protein=25, carbs=2, fat=1)]); pick(); ok("a scoop food opens on 1 serving", box()[:2] == ("1", "120"), box()); pg.click("#sh-x"); pause()
+    edit(); ok("servings or grams, as its record allows", unit() == ("1", "servings", "grams"), unit()); pg.fill("#f-start", "1.5"); pg.select_option("#f-startin", "g"); ok("another unit keeps the quantity", unit() == ("48", "grams", "servings"), unit()); pg.fill("#f-start", "40"); shot("23-opens-at"); pg.click("[data-do=saveForm]"); pause()
+    pick(); ok("opens at 40 g", box()[:2] == ("40", "150") and pg.input_value("[name=unit]:checked") == "g", box()); pg.locator(".seg label", has_text="scoop").click(); ok("which is 1.25 scoops", box()[:2] == ("1.25", "150"), box()); pg.click("#sh-x"); pause()
+    pg.click("#add-snacks"); pause(); pg.fill("#add-q", "beef, cooked"); pause(150); pg.locator("#add-found [data-do=quick]").first.click(); pause(); pg.click("#sh-x"); pause(); ok("the + adds 40 g", kcal() == "150" and "40 g" in pg.inner_text("#diary"), pg.inner_text("#diary"))
+    edit(); ok("remembered in grams", unit() == ("40", "grams", "servings"), unit()); pg.select_option("#f-startin", "serving"); pg.fill("#f-start", "2"); pg.click("[data-do=saveForm]"); pause(); pick("dinner"); ok("or 2 servings", box()[:2] == ("2", "240"), box()); pg.click("#sh-x"); pause()
+    edit(); pg.select_option("#f-measure", "ml"); ok("ml for a drink", "ml" in unit() and "grams" not in unit(), unit()); pg.fill("#f-grams", ""); ok("only servings when its size isn't known", unit() == ("2", "servings"), unit()); pg.click("#sh-x"); ctx.close()
+
+    # ---------- products you've tried, and whether to buy them again ----------
+    ctx, net, pg = phone([shake]); pg.click("#t-tried"); pause(); shot("19-tried-empty"); ok("says what it's for", "makes me bloated" in pg.inner_text("#tr-found") and pg.inner_text("#t-add") == "Add")
+    pg.click("#t-add"); pause(); ok("starts on don't buy again", pg.input_value("[name=again]:checked") == "no"); pg.click("[data-do=saveTried]"); ok("a name is needed", pg.is_visible("#y-err"))
+    pg.fill("#y-name", "Protein bar, Mint"); pg.fill("#y-brand", "Gym"); pg.fill("#y-shop", "Foodie"); pg.locator(".seg label", has_text="Bad flavour").click(); pg.locator(".seg label", has_text="bloated").click(); pg.fill("#y-note", "Tastes like <b>toothpaste</b>"); shot("20-tried-form"); pg.click("[data-do=saveTried]"); pause()
+    note = lambda: pg.inner_text("#tr-found"); ok("the note is listed", all(x in note() for x in ("Protein bar, Mint", "Gym · Foodie", "Don't buy again · Bad flavour, Makes me bloated", "<b>toothpaste</b>")), note())
+    pg.fill("#tr-q", "bloated"); pause(150); ok("found by its problem", "Mint" in note()); pg.fill("#tr-q", "bar choc"); pause(150); ok("another flavour isn't noted", "no note" in note() and "Add “bar choc”" in note(), note())
+    pg.fill("#tr-q", "shake"); pause(150); pg.locator("#tr-found [data-do=noteFood]").click(); pause(); ok("one of your foods is filled in", [pg.input_value(f"#y-{k}") for k in ("name", "brand", "shop")] == ["Test shake, Vanilla", "Gym", "Costco"]); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
+    pg.fill("#tr-q", ""); pg.click("#tr-scan"); pause(400); pg.evaluate("window.__barcode = '3017620422003'"); pg.wait_for_selector("#y-name"); ok("scanning fills in the name", pg.input_value("#y-name") == "Nutella" and pg.input_value("#y-brand") == "Ferrero"); pg.locator(".seg label", has_text="Not sure").click(); pg.click("[data-do=saveTried]"); pause(); shot("21-tried")
+    pg.click("#tr-scan"); pg.wait_for_selector("#y-name"); ok("scanning it again opens your note", pg.inner_text("#sh-t") == "Your note" and pg.input_value("[name=again]:checked") == "maybe"); pg.click("#sh-x"); pause(); pg.evaluate("window.__barcode = null")
+    net.off = True; pg.click("#tr-scan"); pause(300); pg.fill("#code", "9400550619126"); pg.click("[data-do=typedCode]"); pg.wait_for_selector("#y-name"); ok("with no connection you can still type it", pg.input_value("#y-name") == ""); pg.click("#sh-x"); pause(); net.off = False
+    pg.click("#t-diary"); pause(); pg.click("#add-lunch"); pause(); pg.fill("#add-q", "test shake"); pause(150); ok("the food list warns you", "Don't buy again" in pg.locator("#add-found .row").first.inner_text()); pg.locator("#add-found .row").first.click(); pause(150); shot("22-tried-warning"); ok("so does logging it", "Don't buy again · Makes me gassy" in sheet(), sheet())
+    pg.click("#a-note"); pause(); pg.locator(".seg label", has_text="Buy again").last.click(); pg.click("[data-do=saveTried]"); pause(); ok("changed from there, and back to the amount", pg.is_visible("#amt") and "Buy again" in sheet() and "Don't" not in pg.inner_text(".flag"), sheet()); pg.click("#a-go"); pause(); ok("and it still logs", kcal() == "120")
+    ok("notes stay on the phone", not any("mint" in json.dumps(a).lower() for a in net.asked)); pg.click("#t-settings"); pause(); pg.click("#d-backup"); pg.wait_for_selector("#b-copy"); ok("a backup counts them", "3 notes" in sheet(), sheet()); pg.click("#b-copy"); pause(); copied = pg.evaluate("navigator.clipboard.readText()"); pg.click("#sh-x"); pause()
+    ctx2, net2, new = phone(); new.click("#hello-restore"); new.fill("#b-paste", copied); new.wait_for_selector("[data-do=restoreAdd]"); new.click("[data-do=restoreAdd]"); new.wait_for_timeout(600); new.click("#t-tried"); new.wait_for_timeout(300); ok("and brings them to a new phone", all(x in new.inner_text("#tr-found") for x in ("Mint", "Nutella", "Test shake")), new.inner_text("#tr-found")); ctx2.close()
+    pg.click("#t-tried"); pause(); pg.locator("#tr-found .row", has_text="Mint").click(); pause(); pg.click("[data-do=deleteTried]"); pause(); ok("deleted, with a way back", "Mint" not in note()); pg.click("#toast button"); pause(); ok("undone", "Mint" in note())
+    pg.set_viewport_size({"width": 320, "height": 640}); pause(); shot("small-tried"); ok("four tabs fit a small phone", pg.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0 and pg.evaluate("[...document.querySelectorAll('#tabs button')].every((b) => b.scrollWidth <= b.clientWidth)")); ctx.close()
+
+    ctx, net, pg = phone([shake, dict(shake, id="shake-2", name="Test shake, Mocha", shop="Foodie")]); pg.click("#t-tried"); pause(); pg.click("#t-add"); pause(); pg.locator(".seg label", has_text="gassy").click(); pg.type("#y-name", "mocha"); pause(150); shot("24-tried-offer")
+    ok("typing a name offers your foods", pg.locator("#y-found .row").all_inner_texts() == ["Test shake, Mocha\nGym · Foodie"], pg.inner_text("#y-found")); pg.locator("#y-found .row").click(); ok("which fills in the rest and keeps your ticks", [pg.input_value(f"#y-{k}") for k in ("name", "brand", "shop")] == ["Test shake, Mocha", "Gym", "Foodie"] and pg.is_checked("[name=why][value=gassy]") and pg.locator("#y-found .row").count() == 0)
+    pg.click("[data-do=saveTried]"); pause(); pg.click("#t-foods"); pause(); pg.fill("#lib-q", "test shake"); pause(150); ok("only that flavour is flagged", ["Don't" in x for x in sorted(pg.locator("#lib-found .row").all_inner_texts())] == [True, False], pg.inner_text("#lib-found"))
+    pg.click("#t-tried"); pause(); pg.click("#t-add"); pause(); pg.type("#y-name", "mocha"); pause(150); pg.locator("#y-found .row").click(); pause(); ok("a food you already noted opens its note", pg.inner_text("#sh-t") == "Your note" and pg.is_checked("[name=why][value=gassy]")); ctx.close()
+
     # ---------- opened straight from the folder, with no web server: how the owner tries a change on a computer ----------
-    ctx = b.new_context(**PHONE); pg = ctx.new_page(); listen(pg); pg.goto((ROOT / "index.html").as_uri()); pg.wait_for_selector("#add-lunch"); pause()
+    ctx = b.new_context(**PHONE); my_foods(ctx); pg = ctx.new_page(); listen(pg); pg.goto((ROOT / "index.html").as_uri()); pg.wait_for_selector("#add-lunch"); pause()
     pg.click("#add-lunch"); pause(); pg.fill("#add-q", "banana"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); pg.reload(); pg.wait_for_selector("#add-lunch"); pause(400)
-    ok("opens from the folder and keeps its diary", kcal() == "112" and pg.evaluate("document.fonts.check('700 16px Archivo')"), kcal()); ctx.close()
+    ok("opens from the folder and keeps its diary", kcal() == "111.6" and pg.evaluate("document.fonts.check('700 16px Archivo')"), kcal()); ctx.close()
 
     # ---------- kept on the phone: opens with no connection, and notices a new version ----------
-    build = lambda version: subprocess.run(["sh", "tools/make_site.sh", version], cwd=ROOT, check=True, capture_output=True)
+    build = lambda version: subprocess.run(["sh", "tools/make_site.sh", version], cwd=ROOT, check=True, capture_output=True) and (ROOT / "_site" / "my-foods.js").write_text("const MY_FOODS = [];")
     build("test-1"); listed = set(re.search(r"const FILES = \[(.*?)\]", (ROOT / "sw.js").read_text(), re.S)[1].replace('"', "").replace("./", "index.html").split(", "))
     needed = {f.relative_to(ROOT / "_site").as_posix() for f in (ROOT / "_site").rglob("*") if f.is_file()} - {"sw.js", "icons/icon.svg", "icons/apple-touch-icon.png", "fonts/LICENSE.txt"}
     ok("every file the app needs is kept on the phone", listed == needed, listed ^ needed)
     ctx = b.new_context(**PHONE, user_agent=ANDROID); pg = ctx.new_page(); listen(pg); pg.goto(serve(ROOT / "_site")); pg.wait_for_selector("#add-lunch")
     problems = ctx.new_cdp_session(pg).send("Page.getInstallabilityErrors")["installabilityErrors"]; problems = [x for x in problems if x["errorId"] != "in-incognito"]; ok("the phone can install it", not problems, problems)  # test browsers are always incognito
     pg.evaluate("navigator.serviceWorker.ready.then(() => true)"); pause(500); ctx.set_offline(True); pg.reload(); pg.wait_for_selector("#add-lunch"); pause(300)
-    pg.click("#add-lunch"); pause(); pg.fill("#add-q", "banana"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); shot("16-offline"); ok("opens and logs with no connection at all", kcal() == "112" and pg.evaluate("document.fonts.check('700 16px Archivo')"), kcal())
-    ctx.set_offline(False); build("test-2"); pg.evaluate("navigator.serviceWorker.getRegistration().then((r) => r.update())"); pg.locator("#toast", has_text="new version").wait_for(timeout=8000); ok("says when there's a new version", True); pg.click("#toast button"); pg.wait_for_selector("#add-lunch"); pause(400); ok("and keeps the diary", kcal() == "112")
+    pg.click("#add-lunch"); pause(); pg.fill("#add-q", "banana"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause(); shot("16-offline"); ok("opens and logs with no connection at all", kcal() == "111.6" and pg.evaluate("document.fonts.check('700 16px Archivo')"), kcal())
+    ctx.set_offline(False); build("test-2"); pg.evaluate("navigator.serviceWorker.getRegistration().then((r) => r.update())"); pg.locator("#toast", has_text="new version").wait_for(timeout=8000); ok("says when there's a new version", True); pg.click("#toast button"); pg.wait_for_selector("#add-lunch"); pause(400); ok("and keeps the diary", kcal() == "111.6")
     ok("only the new version is kept", pg.evaluate("caches.keys()") == ["my-food-log-test-2"], pg.evaluate("caches.keys()")); ctx.close()
 finish()

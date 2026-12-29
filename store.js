@@ -6,13 +6,16 @@
      claudeStore()   only for the copy that runs inside Claude: a private database on your Claude account.
 
    What is kept:
-     foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, start, used}
+     foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, shop, start, startIn, used, over, gone}
                    Values are for ONE serving. grams is the size of one serving. It means ml when liquid is true or the
-                   serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on.
+                   serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. shop is where
+                   you buy it. over and gone are only for foods from my-foods.js that were changed or deleted here: see withMine()
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
      days/DATE     {date, water, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
      targets       {kcal, protein, carbs, fat, water}              daily targets, any can be missing
+     tried         {list: [{id, name, brand, shop, barcode, food, again, why, note, at}]}   products you've tried. again is
+                   "no", "maybe" or "yes"; why holds words from WHY in foods.js, with spaces between; food is a food's ID
      view          {folder}                                        the folder that was open last
      backup        {at, since}                                     when a backup was last saved, and when this phone started
      ai            {kind, which, key, model}                       the connected AI, if any (see ai.js). Never goes into a backup
@@ -115,7 +118,7 @@ function claudeStore(db, uid) {
 
 /* ---------- Backup ----------
    One ordinary JSON file that holds the whole log, so any app, spreadsheet or AI can read it:
-     {app: "my-food-log", version: 1, saved, targets, foods: [...], folders: [...], meals: [...], days: [...]}
+     {app: "my-food-log", version: 1, saved, targets, foods: [...], folders: [...], meals: [...], days: [...], tried: [...]}
    Raise version only if an older app could no longer read the file properly. */
 const BACKUP = { app: "my-food-log", version: 1 };
 
@@ -124,7 +127,8 @@ const BACKUP = { app: "my-food-log", version: 1 };
 const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])) };
 const FIELDS = {
   targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number" },
-  foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", start: "number", used: "number" },
+  foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", over: "string", gone: "boolean" },
+  tried: { id: "string", name: "string", brand: "string", shop: "string", barcode: "string", food: "string", again: "string", why: "string", note: "string", at: "string" },
   folders: { id: "string", name: "string", parent: "string" },
   meals: { id: "string", name: "string", folder: "string", used: "number" },
   items: { food: "string", amount: "number", unit: "string", ...FOOD_FIELDS },
@@ -134,10 +138,10 @@ const only = (o, kind) => Object.fromEntries(Object.entries(FIELDS[kind]).filter
 const goodId = (id) => typeof id === "string" && /^[\w.~:@+-]{1,100}$/.test(id);
 
 async function makeBackup(store) {
-  const [targets, foods, folders, meals, days] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays()]);
-  return tidyBackup({ targets, foods, folders, meals, days });
+  const [targets, foods, folders, meals, days, tried] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays(), store.one("tried")]);
+  return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [] });
 }
-function tidyBackup({ saved, targets, foods, folders, meals, days }) {
+function tidyBackup({ saved, targets, foods, folders, meals, days, tried }) {
   const records = (list, kind) => (Array.isArray(list) ? list : []).map((o) => ({ from: o, o: only(o, kind) }));
   const kept = (list, kind) => records(list, kind).filter(({ o }) => goodId(o.id) && o.name);
   const eaten = (list, kind) => records(list, kind).map(({ o }) => o).filter((o) => o.name && o.amount > 0).map((o) => ({ ...o, unit: /^(g|tsp|tbsp)$/.test(o.unit) ? o.unit : "serving" }));
@@ -151,6 +155,8 @@ function tidyBackup({ saved, targets, foods, folders, meals, days }) {
       date: d.date, water: d.water > 0 ? Number(d.water) : 0,
       entries: eaten(d.entries, "entries").filter((e) => goodId(e.id)).map((e) => ({ ...e, slot: /^(breakfast|lunch|dinner|snacks)$/.test(e.slot) ? e.slot : "snacks" })),
     })),
+    // a backup from before this list existed says nothing about it, so restoring one leaves yours alone
+    ...(Array.isArray(tried) ? { tried: kept(tried, "tried").map(({ o }) => ({ ...o, again: /^(no|yes)$/.test(o.again) ? o.again : "maybe" })) } : {}),
   };
 }
 
@@ -167,10 +173,10 @@ function readBackup(text) {
    replace true: makes this phone match the backup exactly. Old records go last, so stopping half way loses nothing. */
 async function restoreBackup(store, data, replace) {
   const now = await makeBackup(store), has = (list, key) => new Set(list.map(key)), id = (o) => o.id;
-  const brought = {}, foodsHere = has(now.foods, foodKey);
+  const brought = {}, foodHere = (o) => now.foods.some((f) => sameFood(f, o));
   for (const name of ["folders", "foods", "meals"]) {
     const here = has(now[name], id);
-    const list = replace ? data[name] : data[name].filter((o) => !here.has(o.id) && !(name === "foods" && foodsHere.has(foodKey(o))));
+    const list = replace ? data[name] : data[name].filter((o) => !here.has(o.id) && !(name === "foods" && foodHere(o)));
     await store.putMany(name, list);
     brought[name] = list.length;
   }
@@ -183,6 +189,11 @@ async function restoreBackup(store, data, replace) {
   }
   await store.putMany("days", days);
   brought.days = days.length;
+  if (data.tried) {
+    const list = replace ? data.tried : data.tried.filter((t) => !now.tried.some((o) => o.id === t.id) && !triedOf(now.tried, { ...t, id: t.food }));
+    if (replace || list.length) await store.putOne("tried", { list: replace ? list : [...now.tried, ...list] });
+    brought.tried = list.length;
+  }
   if (replace || !Object.keys(now.targets).length) await store.putOne("targets", data.targets);
   if (replace) {
     for (const name of ["folders", "foods", "meals"]) { const wanted = has(data[name], id); for (const o of now[name]) if (!wanted.has(o.id)) await store.remove(name, o.id); }

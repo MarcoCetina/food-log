@@ -12,7 +12,7 @@ with one or two plain sentences about what's different.
 1. **Everything needs to be simple.** Fewer words, fewer settings, fewer taps. When in doubt, leave it out.
 2. **It works fully without AI and without a connection.** AI is an extra. No AI button or wording shows anywhere until
    one is connected; the exceptions are Settings > AI helper and the tip under Paste text. Check `S.ai` before drawing one.
-3. **The data lives on the phone.** No server, account, sync, analytics or new outside service unless the owner asks.
+3. **The data lives on the phone.** That includes the notes in Tried, which can be about health: they never go in this project. No server, account, sync, analytics or new outside service unless the owner asks.
 4. **Never damage saved data.** Phones hold years of diary. New fields are optional, old records must still open, and past
    days are never rewritten. See "Changing what is kept" in `store.js`.
 5. **Logging and making a food are separate jobs.** "Log" always means "I ate this". "New food" only saves a food to the
@@ -24,6 +24,8 @@ with one or two plain sentences about what's different.
 9. **Liquids and water are in ml.** No glasses or cups for water.
 10. **Folders for meals are optional** and can sit inside each other. Log food opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
+12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, to one decimal, for the
+    eye. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
 
 ## How the code works
 
@@ -37,14 +39,33 @@ Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install,
 | `store.js` | Where everything is kept, what each record holds, backup and restore |
 | `online.js` | Barcodes and Open Food Facts |
 | `ai.js` | The optional AI helper, with one entry for each company |
+| `my-foods.js` | The owner's own foods, one per line. The file to change for a label, a macro or a name: see "Changing a food" |
 | `basics.js` | 144 everyday foods from USDA, written by `tools/build_basics.py` |
 | `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/` | What makes it an app that opens offline |
 
 - Comments are short but specific, so any developer can follow the code: say why, or what isn't obvious.
 - A button runs `act.<its data-do>()` in `app.js`. A new screen starts with `screen()` and shows itself with `sheet()`.
 - All text from food names, pasted replies, backups and the internet goes through `esc()` before it becomes HTML.
-- A new file has to be added in four places: `index.html`, `FILES` in `sw.js`, `tools/make_site.sh` and the table above.
+- A new file has to be added in five places: `index.html`, `FILES` in `sw.js`, `tools/make_site.sh`, `tools/make_claude_copy.sh` and the table above.
 - Personal data (backups, spreadsheets, keys) never goes into this project.
+
+## Changing a food: the fast way
+
+For "change the sodium of the Dymatize", "add this label" or "it's called something else now". It should take a minute, and
+touches no code:
+
+1. Change or add the line in `my-foods.js`. Its first comment explains every field. Copy the label exactly and don't round. If a
+   number isn't on the label or from the maker, say so instead of guessing. Name foods as brand, product, flavour: each flavour
+   is its own food. Never change an `id` that has been published. "Opens at" is `opens`.
+2. Run `node tests/logic_test.js`. It checks every line and says which food is wrong and why. Fix the food, not the check.
+3. Show the owner what changed, old and new. Publish when they say so.
+
+Nothing else is needed, and nothing else breaks: the phone gets the new numbers in the food list and in saved meals, days already
+logged never change, and a food the owner changed in the app keeps that change until its line changes again (`withMine()` in
+`foods.js`). The browser tests use their own sample foods, so changing this file can't break them.
+
+The owner's private files (exports, label photos, the list of foods still to add) are in `resources/` on their computer. Git ignores
+that folder. This project is public, so only foods go into `my-foods.js`: no diary, weight, targets or notes.
 
 ## Try, then publish
 
@@ -85,7 +106,7 @@ The same files can also run as a private page inside Claude, where `window.claud
 ## The backup file
 
 One JSON file holds everything, one record per line, so any other app can take over:
-`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days}`. The top of `store.js` explains each field.
+`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried}`. The top of `store.js` explains each field.
 Values are for one serving; `grams` means ml for liquids.
 
 ## Idea for later: logging in with a ChatGPT account

@@ -63,6 +63,9 @@ function num(v) {
 }
 
 const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
+// Saved values are exact: 0.013 g in a 1 g serving is 3.9 g in 300 g, so it can't become 0.01. This only drops the noise computers
+// add after the 7th digit (80.85000000000001). Rounding for the eye happens in one place: show().
+const precise = (n) => (n ? Number(n.toPrecision(7)) : n);
 const clean = (v, max) => (v == null || typeof v === "object" ? "" : String(v).replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, max));
 
 // The weight written inside a serving: "1 cup (250 ml)" -> 250, "2 biscuits" -> null
@@ -82,6 +85,9 @@ function spoonInServing(f) {
   const m = f.grams && /^([\d.,/ ½¼¾]*)\s*(table|tea)spoons?\b/i.exec(spellSpoons(f.serving));
   return m ? (f.grams / (num(m[1]) || 1)) * (/tea/i.test(m[2]) ? 3 : 1) : 0;
 }
+// True when a serving is nothing but a weight, such as "300 g" or "160 ml". Those foods are weighed: the amount is typed in grams or ml,
+// so changing 300 to 50 means 50 g and never 50 servings of 300 g.
+const isWeighed = (f) => !!f.grams && /^[\d.,]+\s*(g|gms?|gr|grams?|ml|mls|millilit(?:re|er)s?)$/i.test((f.serving || "").trim()) && num(f.serving) === f.grams;
 // The spoon a food's serving already is: "1 tablespoon" -> "tbsp". Empty for any other serving.
 const servingSpoon = (f) => (f.grams && { table: "tbsp", tea: "tsp" }[/^(?:1 )?(table|tea)spoon\b/i.exec(spellSpoons(f.serving))?.[1].toLowerCase()]) || "";
 
@@ -147,9 +153,9 @@ function tidyFood(raw) {
   const food = {
     name: spellSpoons(f.name), brand: f.brand || "",
     serving: spellSpoons(f.serving) || (f.grams ? `${round(f.grams, 1)} g` : "1 serving"),
-    grams: f.grams > 0 ? round(f.grams, 1) : null,
+    grams: f.grams > 0 ? precise(f.grams) : null,
   };
-  for (const k of NUTRIENTS) food[k] = f[k] == null ? null : round(f[k], k === "sodium" ? 0 : k === "kcal" ? 1 : 2);
+  for (const k of NUTRIENTS) food[k] = f[k] == null ? null : precise(f[k]);
   if (f.barcode) food.barcode = f.barcode;
   if (f.source) food.source = f.source;
   if (f.estimated) food.estimated = true;
@@ -268,6 +274,54 @@ function parseFoods(text) {
   return [];
 }
 
+/* ---------- Your own foods (my-foods.js) and the ones saved on the phone ---------- */
+
+// Only these fields are kept, and empty ones are left out
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null && o[k] !== "").map((k) => [k, o[k]]));
+// What a diary entry or a meal copies from a food
+const VALUES = ["name", "brand", "serving", "grams", "liquid", "spoon", ...NUTRIENTS];
+
+// "my-" keeps these apart from foods made in the app. A missing or broken my-foods.js leaves the rest of the app working.
+const ownFood = ({ opens, ...f }) => {
+  const [, n, unit] = /^([\d.]+) (g|ml|servings?)$/.exec(opens || "") || []; // "40 g", "112 ml" or "1.5 servings"
+  return { ...f, id: "my-" + f.id, ...(!n ? {} : /^s/.test(unit) ? { start: Number(n) } : { start: n / f.grams, ...(isWeighed(f) ? {} : { startIn: "g" }) }) };
+};
+const MINE = (typeof MY_FOODS === "undefined" ? [] : MY_FOODS).map(ownFood);
+// Everything a line in my-foods.js says, as one text. It changes when any detail does
+const stamp = (f) => JSON.stringify([...VALUES, "shop", "barcode", "source", "start", "startIn"].map((k) => f[k] ?? null));
+/* The foods to show: the saved ones plus your own. A saved copy of one of your own only counts when it was changed or
+   deleted in the app ("over" holds the stamp it had then, "gone" marks a deleted one), so the latest change always wins. */
+function withMine(saved, mine = MINE) {
+  const all = new Map(saved.map((f) => [f.id, f]));
+  for (const f of mine) {
+    const old = all.get(f.id);
+    if (!old?.gone && !(old && old.over === stamp(f))) all.set(f.id, { ...f, ...(old?.used ? { used: old.used } : {}) });
+  }
+  return [...all.values()].filter((f) => !f.gone);
+}
+// A meal's food with the numbers that food has now. The weight stays the same when its serving has become bigger or smaller.
+// When the two can't be compared, the meal keeps what it had.
+function freshItem(item, food) {
+  if (!food) return item;
+  const now = { ...pick(item, ["food", "amount", "unit"]), ...pick(food, VALUES) };
+  if (item.unit !== "serving") return food.grams && unitSize(now, item.unit) ? now : item;
+  if (item.grams && food.grams) return item.grams === food.grams ? now : { ...now, amount: precise((item.amount * item.grams) / food.grams) };
+  return !item.grams && !food.grams && fold(item.serving) === fold(food.serving) ? now : item;
+}
+
+/* ---------- Products you've tried ---------- */
+
+const WHY = [["flavour", "Bad flavour"], ["bloated", "Makes me bloated"], ["gassy", "Makes me gassy"], ["other", "Other"]];
+const AGAIN = [["no", "Don't buy again"], ["maybe", "Not sure"], ["yes", "Buy again"]];
+const whyText = (t) => WHY.filter(([k]) => (t.why || "").split(" ").includes(k)).map(([, words]) => words).join(", ");
+const againText = (t) => AGAIN.find(([k]) => k === t.again)?.[1] ?? "Not sure";
+// The note about a food: linked to it, the same barcode, or the same name from the same brand. Another flavour is another name.
+const triedOf = (list, food) => list.find((t) => (t.food && t.food === food.id) || sameBarcode(t.barcode, food.barcode)
+  || (fold(t.name).trim() === fold(food.name).trim() && fold(t.brand).trim() === fold(food.brand).trim()));
+// Looks through everything in a note, so "bloated" or "costco" work too. Newest first.
+const searchTried = (list, query) => list.filter((t) => { const s = fold([t.name, t.brand, t.shop, t.note, whyText(t), againText(t)].join(" ")); return fold(query).trim().split(/\s+/).every((w) => s.includes(w)); })
+  .sort((a, b) => (b.at || "").localeCompare(a.at || ""));
+
 /* ---------- Adding up, searching and exporting ---------- */
 
 // What one of a unit weighs: "g" is grams (or ml), "tsp" a teaspoon, "tbsp" a tablespoon, "serving" the food's own serving
@@ -275,14 +329,15 @@ const unitSize = (f, unit) => ({ g: 1, tsp: spoonOf(f) / 3, tbsp: spoonOf(f) })[
 // How many servings an entry is
 const servings = (e) => (e.unit === "serving" ? e.amount : (e.amount * unitSize(e, e.unit)) / (e.grams || 100));
 
+// Exact: nothing is rounded here, or anywhere before it reaches the screen
 function total(entries) {
   const sum = Object.fromEntries(NUTRIENTS.map((k) => [k, 0]));
   for (const e of entries) for (const k of NUTRIENTS) sum[k] += (e[k] || 0) * servings(e);
   return sum;
 }
 
-// 0.25 -> "0.25", 1234.4 -> "1,234", 3.44 -> "3.4"
-const show = (n) => (n == null ? "–" : n.toLocaleString("en-NZ", { maximumFractionDigits: n < 1 ? 2 : n < 10 ? 1 : 0 }));
+// The only rounding there is, for the eye: 1234.44 -> "1,234.4", 41 -> "41". One decimal everywhere, so foods visibly add up to their meal and day
+const show = (n) => (n == null ? "–" : (Math.abs(n) < 0.05 ? 0 : n).toLocaleString("en-NZ", { maximumFractionDigits: 1 }));
 const showAmount = (n) => n.toLocaleString("en-NZ", { maximumFractionDigits: 2 });
 
 const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -290,18 +345,20 @@ const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u
 function search(foods, query) {
   const q = fold(query).trim(), words = q.split(/\s+/);
   const rank = (f) => { const n = fold(f.name); return n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : 2; };
-  return foods.filter((f) => { const s = fold(`${f.name} ${f.brand || ""}`); return words.every((w) => s.includes(w)); })
+  return foods.filter((f) => { const s = fold(`${f.name} ${f.brand || ""} ${f.shop || ""}`); return words.every((w) => s.includes(w)); })
     .sort((a, b) => rank(a) - rank(b) || (b.used || 0) - (a.used || 0) || a.name.localeCompare(b.name));
 }
 
 // Two foods are the same one when their name, brand and serving match, whatever the capitals or accents
 const foodKey = (f) => ["name", "brand", "serving"].map((k) => fold(f[k]).trim()).join("\n");
-const sameFood = (a, b) => foodKey(a) === foodKey(b);
+// From two different shops they are two foods. A label or barcode doesn't say the shop, so a missing one matches any.
+const sameShop = (a, b) => !a.shop || !b.shop || fold(a.shop).trim() === fold(b.shop).trim();
+const sameFood = (a, b) => foodKey(a) === foodKey(b) && sameShop(a, b);
 
 // A row of basics.js (values per 100 g) as a normal food (values per serving)
 function basicFood([id, name, serving, grams, ...per100]) {
   const food = { id: "usda-" + id, name, brand: "", serving, grams, basic: true };
-  NUTRIENTS.forEach((k, i) => { food[k] = per100[i] == null ? null : round((per100[i] * grams) / 100, k === "sodium" ? 0 : k === "kcal" ? 1 : 2); });
+  NUTRIENTS.forEach((k, i) => { food[k] = per100[i] == null ? null : precise((per100[i] * grams) / 100); });
   if (per100[NUTRIENTS.length]) food.spoon = per100[NUTRIENTS.length];
   return food;
 }

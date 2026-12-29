@@ -1,5 +1,5 @@
 """Shared by the browser tests: serves the app from this folder, opens it at phone size, and keeps score."""
-import functools, http.server, os, pathlib, shutil, sys, threading
+import functools, http.server, json, os, pathlib, shutil, sys, threading
 from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
@@ -25,6 +25,13 @@ def serve(folder):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(folder)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_port}/"
+
+
+def my_foods(ctx, *foods):
+    """Gives the app these foods instead of the real my-foods.js, so changing that file never breaks a test. Returns the list, which can be changed before a reload."""
+    now = list(foods)
+    ctx.route("**/my-foods.js", lambda route: route.fulfill(content_type="text/javascript", body="const MY_FOODS = " + json.dumps(now) + ";"))
+    return now
 
 
 @contextmanager

@@ -1,13 +1,14 @@
 """The copy that runs inside Claude: a long session, the way a person would use it, checking what's shown and what's saved.
 Claude's own services are replaced by claude_mock.js. Run it from anywhere: python3 tests/inside_claude_test.py"""
 import re
-from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, ok, serve
+from common import PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_foods, ok, serve
 
 LABEL = str(SHOTS / "label.jpg")
 
 with chrome() as b:
     ctx = b.new_context(**PHONE, service_workers="block")
     ctx.add_init_script((ROOT / "tests" / "claude_mock.js").read_text())
+    my_foods(ctx)
     pg = ctx.new_page()
     listen(pg)
     pg.goto(serve(ROOT))
@@ -64,9 +65,9 @@ with chrome() as b:
 
     # starter food, search, grams
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "bana"); pause(150); shot("09-search")
-    pg.click("text=Banana"); pause(150); ok("banana is 112 kcal", pg.inner_text("#n-kcal") == "112", pg.inner_text("#n-kcal"))
+    pg.click("text=Banana"); pause(150); ok("banana is 111.6 kcal", pg.inner_text("#n-kcal") == "111.6", pg.inner_text("#n-kcal"))
     pg.click("text=grams"); ok("switching to grams keeps the amount", pg.input_value("#amt") == "115")
-    pg.fill("#amt", "50"); ok("50 g is 49 kcal", pg.inner_text("#n-kcal") == "49", pg.inner_text("#n-kcal"))
+    pg.fill("#amt", "50"); ok("50 g is 48.5 kcal", pg.inner_text("#n-kcal") == "48.5", pg.inner_text("#n-kcal"))
     pg.press("#amt", "Enter"); pause(); ok("grams saved", day()["entries"][-1]["unit"] == "g" and day()["entries"][-1]["amount"] == 50)
     ok("starter food copied to your foods", any(k.startswith("usda-") for k in lst("foods")))
 
@@ -74,7 +75,7 @@ with chrome() as b:
     pg.evaluate("window.claude.use('db').then(d => d.doc('data/users/u_test/lists/foods/usda-1999631').set({name:'Almond milk, unsweetened',serving:'100 g',grams:100,kcal:15,protein:.56,carbs:.34,fat:1.2,used:5}))"); pause()
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "almond milk"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); shot("34-ml")
     ok("almond milk starts at 100 ml", pg.input_value("#amt") == "100" and "ml" in pg.inner_text("#sh-b") and "grams" not in pg.inner_text("#sh-b"), pg.inner_text("#sh-b"))
-    pg.click("[data-do=more]"); ok("drinks step by 50 ml", pg.input_value("#amt") == "150"); pg.fill("#amt", "250"); ok("250 ml is 38 kcal", pg.inner_text("#n-kcal") == "38", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
+    pg.click("[data-do=more]"); ok("drinks step by 50 ml", pg.input_value("#amt") == "150"); pg.fill("#amt", "250"); ok("250 ml is 37.5 kcal", pg.inner_text("#n-kcal") == "37.5", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
     ok("diary says 250 ml", "250 ml" in pg.inner_text("#diary")); pg.locator("#diary .row", has_text="Almond milk").click(); pause(150); pg.click("[data-do=amountRemove]"); pause()
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "spinach"); pause(150); pg.locator("#add-found .row").first.click(); ok("spinach is still in grams", pg.input_value("#amt") == "100" and "grams" in pg.inner_text("#sh-b")); pg.click("#sh-x"); pause()
     pg.click("#add-snacks"); pause(); pg.click("#a-newfood"); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Kombucha", serving="1 glass", grams="200", kcal="40").items()]; pg.select_option("#f-measure", "ml"); ok("ml fills in both spoons", [pg.input_value("#f-tea"), pg.input_value("#f-spoon")] == ["5", "15"] and "1 teaspoon is 5 ml" in pg.inner_text("#f-size"), pg.inner_text("#f-size")); shot("35-form"); pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
@@ -90,14 +91,14 @@ with chrome() as b:
     pg.fill("#f-serving", "2 tablespoons"); pg.fill("#f-grams", "28"); ok("a serving in spoons works it out", pg.input_value("#f-spoon") == "14" and "Worked out" in pg.inner_text("#f-size") and not pg.is_visible("#f-ask")); pg.fill("#f-serving", "100 g"); pg.fill("#f-grams", ""); pg.fill("#f-spoon", "14"); n0 = len(day()["entries"])
     pg.evaluate("window.__error = {code:'rate_limited'}"); pg.click("#f-ask"); pause(500); ok("a failed check says why", "Claude limit" in pg.inner_text("#f-size"), pg.inner_text("#f-size")); pg.evaluate("window.__error = null")
     pg.click("[data-do=saveForm]"); pause(); mct = next(f for f in lst("foods").values() if f["name"] == "MCT oil"); ok("saved from Foods, nothing logged", mct["spoon"] == 14 and len(day()["entries"]) == n0 and not pg.is_visible("#sheet"), mct)
-    pg.click("#t-diary"); pause(); ok("the big button logs here", pg.inner_text("#t-add") == "Log food"); pg.click("#t-add"); pause(); pg.fill("#add-q", "mct"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.locator(".seg label", has_text="tablespoon").click(); ok("1 tablespoon of MCT oil is 14 g and 116 kcal", pg.inner_text("#n-size") == "1 tablespoon (14 g)" and pg.inner_text("#n-kcal") == "116", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal"))); ok("no saved message for a food you already had", not pg.locator("#a-not").count()); pg.click("#sh-x"); pause()
+    pg.click("#t-diary"); pause(); ok("the big button logs here", pg.inner_text("#t-add") == "Log food"); pg.click("#t-add"); pause(); pg.fill("#add-q", "mct"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.locator(".seg label", has_text="tablespoon").click(); ok("1 tablespoon of MCT oil is 14 g and 116.2 kcal", pg.inner_text("#n-size") == "1 tablespoon (14 g)" and pg.inner_text("#n-kcal") == "116.2", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal"))); ok("no saved message for a food you already had", not pg.locator("#a-not").count()); pg.click("#sh-x"); pause()
 
     # spoons, always written in full with their weight
     pg.click("#add-breakfast"); pause(); pg.fill("#add-q", "peanut butter"); pause(150); pg.locator("#add-found .row", has_text="Peanut butter").click(); pause(150); shot("36-spoon")
-    ok("peanut butter opens on 1 tablespoon (16 g)", pg.input_value("#amt") == "1" and pg.inner_text("#n-size") == "1 tablespoon (16 g)" and pg.inner_text("#n-kcal") == "94", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal")))
-    pg.click("[data-do=more]"); ok("two of them", pg.inner_text("#n-size") == "2 tablespoons (32 g)", pg.inner_text("#n-size")); pg.locator(".seg label", has_text="teaspoon").click(); ok("teaspoon is a third", pg.inner_text("#n-size") == "1 teaspoon (5.3 g)" and pg.inner_text("#n-kcal") == "31", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal")))
+    ok("peanut butter opens on 1 tablespoon (16 g)", pg.input_value("#amt") == "1" and pg.inner_text("#n-size") == "1 tablespoon (16 g)" and pg.inner_text("#n-kcal") == "94.2", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal")))
+    pg.click("[data-do=more]"); ok("two of them", pg.inner_text("#n-size") == "2 tablespoons (32 g)", pg.inner_text("#n-size")); pg.locator(".seg label", has_text="teaspoon").click(); ok("teaspoon is a third", pg.inner_text("#n-size") == "1 teaspoon (5.3 g)" and pg.inner_text("#n-kcal") == "31.4", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal")))
     pg.fill("#amt", "2"); pg.click("#a-go"); pause(); ok("diary writes it out", "2 teaspoons (10.7 g)" in pg.inner_text("#diary"), pg.inner_text("#diary"))
-    pg.locator("#diary .row", has_text="Peanut").click(); pause(150); ok("editing keeps the spoon", pg.input_value("[name=unit]:checked") == "tsp" and pg.input_value("#amt") == "2"); pg.locator(".seg label", has_text="grams").click(); ok("spoon to grams", pg.input_value("#amt") == "11", pg.input_value("#amt")); pg.click("[data-do=amountRemove]"); pause()
+    pg.locator("#diary .row", has_text="Peanut").click(); pause(150); ok("editing keeps the spoon", pg.input_value("[name=unit]:checked") == "tsp" and pg.input_value("#amt") == "2"); pg.locator(".seg label", has_text="grams").click(); ok("spoon to grams", pg.input_value("#amt") == "10.67", pg.input_value("#amt")); pg.click("[data-do=amountRemove]"); pause()
     pg.click("#add-breakfast"); pause(); pg.fill("#add-q", "weet"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("[data-spoon]"); pause(150); ok("own food asks for the spoon weight", pg.is_visible("#f-spoon")); pg.fill("#f-spoon", "6"); pg.click("[data-do=saveForm]"); pause(); ok("then offers spoons", "teaspoon (2 g)" in pg.inner_text("#sh-b"), pg.inner_text("#sh-b")); shot("37-own"); pg.click("#sh-x"); pause()
 
     # paste from another AI: fills in by itself
@@ -165,7 +166,7 @@ with chrome() as b:
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "Tim Tam"); pause(150); pg.click("#a-newfood"); pg.click("#new-type"); pause(150)
     ok("typed search becomes the name", pg.input_value("#f-name") == "Tim Tam"); pg.click("[data-do=saveForm]"); ok("missing energy explained", pg.is_visible("#f-err"))
     pg.fill("#f-serving", "1 biscuit (18 g)"); pg.fill("#f-kcal", "400"); pg.select_option("#f-unit", "kJ"); pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
-    ok("kJ converted", pg.inner_text("#n-kcal") == "96", pg.inner_text("#n-kcal")); ok("weight read from the serving", pg.is_visible("text=grams")); pg.click("#a-go"); pause()
+    ok("kJ converted", pg.inner_text("#n-kcal") == "95.6", pg.inner_text("#n-kcal")); ok("weight read from the serving", pg.is_visible("text=grams")); pg.click("#a-go"); pause()
 
     # ask Claude to find a food; stop; errors
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "big mac"); pause(150)
@@ -191,6 +192,10 @@ with chrome() as b:
     pg.click("#l-editfolder"); pause(150); shot("25-edit-folder"); pg.fill("#d-name", "Keto meals"); pg.click("[data-do=saveFolder]"); pause(); ok("folder renamed", "Keto meals" in pg.inner_text("#lib-found .path"))
     names = lambda: sorted(f["name"] for f in lst("folders").values()); pg.click("#l-editfolder"); pause(150); pg.click("[data-do=removeFolder]"); pause(900)
     ok("removing a folder keeps what was inside", names() == ["Ideal meals"] and len(lst("meals")) == 3 and "parent" not in next(iter(lst("folders").values())), (names(), lst("folders")))
+
+    # products you've tried work here too
+    pg.click("#t-tried"); pause(); ok("nothing to scan with here", pg.locator("[data-do=scan]").count() == 0 and "scan" not in pg.inner_text("#tr-found")); pg.click("#t-add"); pause(150); pg.fill("#y-name", "Vanilla shake"); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
+    ok("a note is saved in Claude's database", [t["name"] + t["again"] + t["why"] for k, v in docs().items() if k.endswith("/tried") for t in v["list"]] == ["Vanilla shakenogassy"], docs().keys())
 
     # files, failure message, yesterday
     pg.click("#t-settings"); pause(); [pg.click(f"[data-do={x}]") or pause(200) for x in ("csvDiary", "csvFoods", "csvMeals")]; saved = pg.evaluate("window.__saved")

@@ -3,9 +3,9 @@
 const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const dir = process.argv[2] || __dirname + "/..";
 const ctx = vm.createContext({ URL, URLSearchParams });
-vm.runInContext(["basics", "foods", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
-  "\nthis.api = {parseFoods, tidyFood, num, total, search, basicFood, BASICS, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
-const { parseFoods, num, total, search, basicFood, BASICS, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
+vm.runInContext(["basics", "my-foods", "foods", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
+  "\nthis.api = {MY_FOODS, withMine, stamp, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
+const { MY_FOODS, withMine, stamp, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
 
 let failed = 0, passed = 0;
 const near = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) <= 0.6);
@@ -62,17 +62,83 @@ eq("prompt pasted back by mistake", parseFoods("Read the nutrition in this photo
 
 // totals: servings and grams
 const banana = basicFood(BASICS.find((b) => b[1] === "Banana"));
-eq("banana per serving", [banana.kcal, banana.grams, banana.serving], [111.6, 115, "1 banana"]);
+eq("banana per serving", [banana.kcal, banana.grams, banana.serving], [111.55, 115, "1 banana"]);
 eq("2 bananas", Math.round(total([{ ...banana, amount: 2, unit: "serving" }]).kcal), 223);
 eq("50 g of banana", Math.round(total([{ ...banana, amount: 50, unit: "g" }]).kcal), 49);
 eq("missing values count as zero", total([{ kcal: 100, protein: null, amount: 1, unit: "serving" }]).protein, 0);
-eq("show", [show(1234.4), show(3.44), show(0.25), show(null)], ["1,234", "3.4", "0.25", "–"]);
+eq("show", [show(1234.4), show(3.44), show(0.25), show(null)], ["1,234.4", "3.4", "0.3", "–"]);
+
+// exact: the amount never changes what a food is worth, however it was saved or counted
+const cooked = (grams) => parseFoods(JSON.stringify({ name: "Kumara", serving: `${grams} g`, grams, kcal: 0.81 * grams, protein: 0.013 * grams, carbs: 0.203 * grams, fat: 0.002 * grams }))[0];
+const close = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+eq("50 g is the same from any serving size", [1, 50, 75, 100, 275, 300, 350].filter((g) => { const t = total([{ ...cooked(g), amount: 50, unit: "g" }]); return !(close(t.kcal, 40.5) && close(t.protein, 0.65) && close(t.carbs, 10.15) && close(t.fat, 0.1)); }), []);
+eq("grams and servings agree", close(total([{ ...cooked(300), amount: 50, unit: "g" }]).kcal, total([{ ...cooked(300), amount: 50 / 300, unit: "serving" }]).kcal), true);
+eq("every starter food is exact for 1 to 500 g", BASICS.filter((row) => [1, 7, 50, 333, 500].some((g) => !close(total([{ ...basicFood(row), amount: g, unit: "g" }]).kcal, (row[4] * g) / 100))).map((row) => row[1]), []);
+const plate = [1, 33, 50, 120, 286].flatMap((g) => [300, 75].map((s) => ({ ...cooked(s), amount: g, unit: "g" })));
+eq("foods add up to the meal", close(plate.reduce((sum, e) => sum + total([e]).kcal, 0), total(plate).kcal) && close(total(plate).kcal, 0.81 * 980), true);
+eq("a serving that is only a weight is weighed", vm.runInContext('[["300 g",300],["300 grams",300],["160 ml",160],["1,000 g",1000],["100 g",100],["1 bowl (300 g)",300],["2 biscuits",33],["30 g",33],["1 g scoop",1]].map(([serving, grams]) => isWeighed({serving, grams}))', ctx), [true, true, true, true, true, false, false, false, false]);
+
+// my-foods.js: every line is checked, so a slip never reaches the phone. The message says which food and what to fix
+function wrongWith(f) {
+  const bad = [], number = ["grams", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium", "spoon"], text = ["id", "name", "brand", "shop", "serving", "barcode", "source", "odd", "opens"];
+  for (const [k, v] of Object.entries(f)) {
+    if (number.includes(k)) { if (typeof v !== "number" || !Number.isFinite(v) || v < 0) bad.push(`${k} must be a number, 0 or more, without quotes`); }
+    else if (text.includes(k)) { if (typeof v !== "string") bad.push(`${k} must be text in quotes`); }
+    else if (k !== "liquid" || v !== true) bad.push(`${k} isn't something a food has`);
+  }
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) bad.push("id must be small letters, numbers and dashes");
+  for (const k of ["name", "serving"]) if (!f[k]) bad.push(`${k} is missing`);
+  if (f.kcal == null) bad.push("kcal is missing");
+  if (/\b(tbsp|tsp)\b/i.test(f.serving)) bad.push("write teaspoon or tablespoon in full");
+  if (gramsIn(f.serving) != null && gramsIn(f.serving) !== f.grams) bad.push(`grams must be ${gramsIn(f.serving)}, like the serving says`);
+  if (f.barcode && !goodBarcode(f.barcode)) bad.push("the barcode has a wrong digit");
+  if (f.opens != null) {
+    const unit = /^\d+(?:\.\d+)? (g|ml|servings?)$/.exec(f.opens)?.[1], size = f.liquid || /\bml\b/i.test(f.serving) ? "ml" : "g";
+    if (!unit) bad.push("opens must look like \"40 g\", \"112 ml\" or \"1.5 servings\""); else if (!/^s/.test(unit) && (!f.grams || unit !== size)) bad.push(f.grams ? `opens must be in ${size} or servings` : "opens can only be in servings until grams is filled in");
+  }
+  if (f.sugar > f.carbs) bad.push("more sugar than carbs"); if (f.satfat > f.fat) bad.push("more saturated fat than fat");
+  if (f.liquid !== true && !/\bml\b/i.test(f.serving) && (f.protein || 0) + (f.carbs || 0) + (f.fat || 0) > f.grams * 1.02) bad.push("the macros weigh more than the serving");
+  if (!f.odd && [f.protein, f.carbs, f.fat].every((v) => v != null)) { // fibre may or may not be counted in the carbs, hence a lowest and a highest
+    const most = 4 * f.protein + 4 * f.carbs + 9 * f.fat + 2 * (f.fibre || 0), least = 4 * f.protein + 4 * Math.max(0, f.carbs - (f.fibre || 0)) + 9 * f.fat;
+    if (f.kcal > most * 1.15 + 8 || f.kcal < least * 0.85 - 8) bad.push(`kcal is ${f.kcal}, but the macros come to about ${Math.round(most)}: check the label`);
+  }
+  return bad;
+}
+eq("my-foods.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f.id || f.name}: ${why}`)), []);
+eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [precise(total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal), f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
+eq("no id twice in my-foods.js", MY_FOODS.map((f) => f.id).filter((id, i, all) => all.indexOf(id) !== i), []);
+eq("no food twice in my-foods.js", MY_FOODS.filter((f, i) => MY_FOODS.some((o, j) => j < i && sameFood(o, f))).map((f) => f.id), []);
+const shake = { id: "shake", name: "Shake, Vanilla", serving: "1 scoop (30 g)", grams: 30, kcal: 110, protein: 25, carbs: 2, fat: 0.5 };
+eq("the check finds slips", [{}, { kcal: 1100 }, { kcal: "110" }, { grams: 32 }, { fats: 1 }, { protein: 52 }, { serving: "1 tbsp" }, { id: "My Shake" }, { opens: "40 g" }, { opens: 40 }, { opens: "40" }, { opens: "40 ml" }, { opens: "2 servings", grams: undefined, serving: "1 scoop" }].map((slip) => wrongWith(JSON.parse(JSON.stringify({ ...shake, ...slip }))).length > 0), [false, true, true, true, true, true, true, true, false, true, true, true, false]);
+
+// your own foods on the phone: the latest change wins, wherever it was made
+const project = { ...shake, id: "my-shake" }, later = { ...project, kcal: 120 }, shown = (saved, mine) => withMine(saved, [mine]).map((f) => [f.kcal, f.used ?? null]);
+eq("shown before it's ever eaten", shown([], project), [[110, null]]);
+eq("a new number in the project reaches a food you've eaten", shown([{ ...project, used: 5 }], later), [[120, 5]]);
+eq("a change made in the app stays", shown([{ ...project, kcal: 99, used: 5, over: stamp(project) }], project), [[99, 5]]);
+eq("until the project changes again", shown([{ ...project, kcal: 99, used: 5, over: stamp(project) }], later), [[120, 5]]);
+eq("deleted stays deleted", shown([{ ...project, gone: true }], later), []);
+eq("other foods aren't touched", withMine([{ id: "f1", name: "Toast", kcal: 95 }], [project]).map((f) => f.id), ["f1", "my-shake"]);
+// saved meals follow their foods
+const inMeal = (item, food) => { const now = freshItem({ food: "my-shake", ...project, ...item }, food); return [now.amount, now.unit, Math.round(total([now]).kcal * 10) / 10]; };
+eq("a meal gets the new number", inMeal({ amount: 2, unit: "serving" }, later), [2, "serving", 240]);
+eq("and keeps the weight when the serving changes", inMeal({ amount: 2, unit: "serving" }, { ...project, serving: "15 g", grams: 15, kcal: 55 }), [4, "serving", 220]);
+eq("weighed amounts stay as they are", inMeal({ amount: 45, unit: "g" }, later), [45, "g", 180]);
+eq("a meal keeps its own copy when the two can't be compared", [inMeal({ amount: 2, unit: "serving" }, { ...later, grams: null, serving: "1 bottle" }), inMeal({ amount: 45, unit: "g" }, { ...later, grams: null }), inMeal({ amount: 1, unit: "serving" }, undefined)], [[2, "serving", 220], [45, "g", 165], [1, "serving", 110]]);
+
+// products you've tried
+const notes = [{ id: "t1", name: "ISO100, Vanilla", brand: "Dymatize", again: "no", why: "bloated gassy", at: "2026-01-01" }, { id: "t2", name: "Protein bar", shop: "Costco", barcode: "3017620422003", again: "yes", note: "Great after the gym", at: "2026-02-01" }];
+eq("search in notes", ["dymatize vanilla", "bloated", "costco", "gym", "don't buy", "chocolate", ""].map((q) => searchTried(notes, q).map((t) => t.id)), [["t1"], ["t1"], ["t2"], ["t2"], ["t1"], [], ["t2", "t1"]]);
+eq("a note belongs to one flavour", [triedOf(notes, { name: "iso100, vanilla", brand: "DYMATIZE" })?.id, triedOf(notes, { name: "ISO100, Chocolate", brand: "Dymatize" }), triedOf(notes, { name: "Anything", barcode: "3017620422003" })?.id].map((x) => x ?? null), ["t1", null, "t2"]);
 
 // search: starts-with first, then most recent; every word must match; accents ignored
 const list = [{ name: "Peanut butter", used: 1 }, { name: "Butter chicken", used: 5 }, { name: "Butter", used: 9 }, { name: "Kūmara", brand: "" }];
 eq("search order", search(list, "butter").map((f) => f.name), ["Butter", "Butter chicken", "Peanut butter"]);
 eq("search accents", search(list, "kumara").map((f) => f.name), ["Kūmara"]);
 eq("search all words", search(list, "but pea").map((f) => f.name), ["Peanut butter"]);
+eq("search by shop", search([{ name: "Strawberries", shop: "Foodie" }, { name: "Beef sirloin", shop: "Costco" }], "costco").map((f) => f.name), ["Beef sirloin"]);
+const berry = (shop) => ({ name: "Strawberries", brand: "", serving: "50 g", shop });
+eq("the same food from two shops is two foods", [sameFood(berry("Foodie"), berry("foodie ")), sameFood(berry("Foodie"), berry()), sameFood(berry("Foodie"), berry("Costco"))], [true, true, false]);
 eq("csv formula guard", toCsv([["=SUM(A1)", -5]]), "\ufeff'=SUM(A1),-5");
 
 check("spoons spelled out", "Name: Tahini\nServing: 2 tbsp (30 g)\nCalories: 180\nProtein: 5", { serving: "2 tablespoons (30 g)", kcal: 180 });
@@ -82,14 +148,14 @@ eq("spoon sizes", vm.runInContext('[spoonOf({serving:"2 tbsp",grams:30}), spoonO
 
 // Open Food Facts: values per 100 g become values per serving
 const off = (p) => { const f = offFood({ code: "1", ...p }); return f && Object.fromEntries(["name", "brand", "serving", "grams", "liquid", "kcal", "protein", "fat", "sodium", "estimated"].filter((k) => f[k] != null).map((k) => [k, f[k]])); };
-eq("no serving given: per 100 g", off({ product_name: "Nutella", brands: "Ferrero, Nutella", nutrition_data_per: "100g", nutriments: { "energy-kcal_100g": 539, proteins_100g: 6.3, fat_100g: 30.9, sodium_100g: 0.0428 } }), { name: "Nutella", brand: "Ferrero", serving: "100 g", grams: 100, kcal: 539, protein: 6.3, fat: 30.9, sodium: 43 });
-eq("a serving in words is kept", off({ product_name: "Weet-Bix", serving_size: "2 biscuits (33 g)", serving_quantity: 33, nutriments: { "energy-kcal_100g": 354, proteins_100g: 12.4, fat_100g: 1.4 } }), { name: "Weet-Bix", brand: "", serving: "2 biscuits (33 g)", grams: 33, kcal: 116.8, protein: 4.09, fat: 0.46 });
-eq("31.0g is written 31 g, and numbers may be text", off({ product_name: "Oats", serving_size: "31.0g", serving_quantity: "31", nutriments: { "energy-kcal_100g": "379", proteins_100g: "13", fat_100g: "6" } }), { name: "Oats", brand: "", serving: "31 g", grams: 31, kcal: 117.5, protein: 4.03, fat: 1.86 });
-eq("drinks are in ml, energy from kJ", off({ product_name: "Oat milk", serving_size: "250 ml", serving_quantity: 250, serving_quantity_unit: "ml", nutriments: { "energy-kj_100g": 190, proteins_100g: 1, fat_100g: 1.5 } }), { name: "Oat milk", brand: "", serving: "250 ml", grams: 250, liquid: true, kcal: 113.5, protein: 2.5, fat: 3.75 });
+eq("no serving given: per 100 g", off({ product_name: "Nutella", brands: "Ferrero, Nutella", nutrition_data_per: "100g", nutriments: { "energy-kcal_100g": 539, proteins_100g: 6.3, fat_100g: 30.9, sodium_100g: 0.0428 } }), { name: "Nutella", brand: "Ferrero", serving: "100 g", grams: 100, kcal: 539, protein: 6.3, fat: 30.9, sodium: 42.8 });
+eq("a serving in words is kept", off({ product_name: "Weet-Bix", serving_size: "2 biscuits (33 g)", serving_quantity: 33, nutriments: { "energy-kcal_100g": 354, proteins_100g: 12.4, fat_100g: 1.4 } }), { name: "Weet-Bix", brand: "", serving: "2 biscuits (33 g)", grams: 33, kcal: 116.82, protein: 4.092, fat: 0.462 });
+eq("31.0g is written 31 g, and numbers may be text", off({ product_name: "Oats", serving_size: "31.0g", serving_quantity: "31", nutriments: { "energy-kcal_100g": "379", proteins_100g: "13", fat_100g: "6" } }), { name: "Oats", brand: "", serving: "31 g", grams: 31, kcal: 117.49, protein: 4.03, fat: 1.86 });
+eq("drinks are in ml, energy from kJ", off({ product_name: "Oat milk", serving_size: "250 ml", serving_quantity: 250, serving_quantity_unit: "ml", nutriments: { "energy-kj_100g": 190, proteins_100g: 1, fat_100g: 1.5 } }), { name: "Oat milk", brand: "", serving: "250 ml", grams: 250, liquid: true, kcal: 113.5277, protein: 2.5, fat: 3.75 });
 eq("1 portion (100 ml) is just 100 ml", off({ product_name_en: "Oat drink", serving_size: "1 portion (100 ml)", serving_quantity: 100, serving_quantity_unit: "ml", nutrition_data_per: "100g", nutriments: { "energy-kcal_100g": 61, proteins_100g: 1.1, fat_100g: 3 } }), { name: "Oat drink", brand: "", serving: "100 ml", grams: 100, liquid: true, kcal: 61, protein: 1.1, fat: 3 });
 eq("a serving in Japanese is kept", off({ product_name: "キットカット", serving_size: "1枚 (11.6 g)", serving_quantity: 11.6, nutriments: { "energy-kcal_100g": 530, proteins_100g: 7, fat_100g: 30 } }).serving, "1枚 (11.6 g)");
 eq("tablespoons spelled out", off({ product_name: "Peanut butter", serving_size: "1 tbsp (15 g)", serving_quantity: 15, nutriments: { "energy-kcal_100g": 600, proteins_100g: 25, fat_100g: 50 } }).serving, "1 tablespoon (15 g)");
-eq("kJ typed into the kcal box", off({ product_name: "Biscuit", nutriments: { "energy-kcal_100g": 2100, proteins_100g: 6, fat_100g: 24 } }).kcal, 501.9);
+eq("kJ typed into the kcal box", off({ product_name: "Biscuit", nutriments: { "energy-kcal_100g": 2100, proteins_100g: 6, fat_100g: 24 } }).kcal, 501.912);
 eq("no energy: worked out from the macros and marked", off({ product_name: "X", nutriments: { proteins_100g: 10, carbohydrates_100g: 10, fat_100g: 10 } }), { name: "X", brand: "", serving: "100 g", grams: 100, kcal: 170, protein: 10, fat: 10, estimated: true });
 eq("no nutrition at all", offFood({ code: "1", product_name: "Mystery", nutriments: {} }), null);
 eq("water really is 0", off({ product_name: "Water", nutriments: { "energy-kcal_100g": 0, proteins_100g: 0, fat_100g: 0 } }).kcal, 0);
@@ -99,11 +165,11 @@ eq("check digits", ["3017620422003", "4902102072618", "96385074", "036000291452"
 eq("12 and 13 digits are the same product", [sameBarcode("036000291452", "0036000291452"), sameBarcode("1", ""), sameBarcode(undefined, undefined)], [true, false, false]);
 
 // backups: anything odd in the file is left out
-const good = { id: "f1", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4 };
+const good = { id: "f1", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4, shop: "Foodie" };
 const file = (more) => JSON.stringify({ app: "my-food-log", version: 1, saved: "2026-12-29T08:00:00.000Z", targets: {}, foods: [], folders: [], meals: [], days: [], ...more });
 eq("a cut-off file", readBackup(file().slice(0, 40)), { error: "damaged" }); eq("not a backup", readBackup('{"app":"other"}'), { error: "other" }); eq("from a newer app", readBackup(file({ version: 2 })), { error: "newer" }); eq("plain words", readBackup("hello"), { error: "damaged" });
 const odd = readBackup("My backup:\n" + file({ targets: { kcal: 2000, fat: "x" }, foods: [good, { ...good, id: "../x" }, { id: "f2" }, { ...good, id: "f3", kcal: "<img src=x>", secret: 1 }, null], days: [{ date: "2026-12-29", water: "9", entries: [{ ...good, id: "e1", slot: "brunch", amount: 2, unit: "cups" }, { ...good, id: "e2", amount: 0 }] }, { date: "soon" }] })).data;
-eq("odd foods", odd.foods, [good, { id: "f3", name: "Toast", serving: "1 slice", grams: 40, protein: 3.4 }]); eq("odd targets", odd.targets, { kcal: 2000 });
+eq("odd foods", odd.foods, [good, { id: "f3", name: "Toast", serving: "1 slice", grams: 40, protein: 3.4, shop: "Foodie" }]); eq("odd targets", odd.targets, { kcal: 2000 });
 eq("odd day", odd.days, [{ date: "2026-12-29", water: 9, entries: [{ id: "e1", slot: "snacks", amount: 2, unit: "serving", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4 }] }]);
 
 // which model, whose key, and reading an answer
@@ -127,6 +193,11 @@ const memory = (start) => {
   eq("adding says what it brought", await restoreBackup(s, theirs, false), { folders: 0, foods: 1, meals: 0, days: 2 });
   let now = await makeBackup(s);
   eq("adding keeps mine and fills the gaps", [now.targets.kcal, now.foods.map((f) => [f.id, f.kcal]), now.days.map((d) => [d.date, d.water, d.entries.map((e) => e.name)])], [1700, [["f1", 99], ["own", 5], ["new", 77]], [["2026-12-27", 0, ["Old"]], ["2026-12-28", 500, ["Rice", "Egg"]]]]);
+  await s.putOne("tried", { list: [{ ...notes[0] }] });
+  eq("a backup without notes leaves yours alone", [await restoreBackup(s, theirs, false), (await s.one("tried")).list.length], [{ folders: 0, foods: 0, meals: 0, days: 0 }, 1]);
+  const noted = readBackup(file({ tried: [...notes, { id: "t3", name: "Bar", again: "<b>", why: 5 }, { id: "t4" }] })).data;
+  eq("odd notes", noted.tried[2], { id: "t3", name: "Bar", again: "maybe" });
+  eq("notes are added once", [(await restoreBackup(s, noted, false)).tried, (await restoreBackup(s, noted, false)).tried, (await makeBackup(s)).tried.map((t) => t.id)], [2, 0, ["t1", "t2", "t3"]]);
   eq("adding it twice changes nothing", await restoreBackup(s, theirs, false), { folders: 0, foods: 0, meals: 0, days: 0 });
   const before = now;
   await restoreBackup(s, theirs, true);

@@ -40,7 +40,8 @@ small{font-size:14px;color:var(--mute);font-weight:400}
 .pri{background:var(--acc);color:var(--on-acc)}
 .sec{border:2px solid var(--ink)}
 .txt{font-weight:600;text-decoration:underline;text-underline-offset:4px;padding:0 4px}
-.txt.bad,.err{color:var(--bad)}
+.txt.bad,.err,.no{color:var(--bad)}
+small.no{font-weight:600}
 label.pri,label.sec{cursor:pointer}
 label.pri:has(:focus-visible),label.sec:has(:focus-visible),.seg label:has(:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
 
@@ -55,18 +56,18 @@ label.pri:has(:focus-visible),label.sec:has(:focus-visible),.seg label:has(:focu
 .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .pick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .big{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:0 16px;padding-block:10px 14px}
-.big b{font-size:clamp(64px,20vw,104px);font-weight:800;font-stretch:118%;line-height:.86;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.big b{font-size:clamp(40px,13.5vw,104px);font-weight:800;font-stretch:118%;line-height:.86;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
 .big span{display:block;color:var(--band-mute);padding-top:14px}
 .big p{text-align:end;font-size:20px;font-weight:700;line-height:1.2;padding-bottom:2px}
 .big p small{display:block;color:var(--band-mute)}
 #band .sec{border-color:#fff}
 .bar{display:block;height:10px;border-radius:5px;background:rgb(255 255 255/.2);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
-.macros{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding-top:16px}
+.macros{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding-top:16px}
 .macros .bar{height:5px;margin-top:6px}
 .macros dt{color:var(--band-mute);font-size:14px}
 .macros dd{font-size:18px;font-weight:700}
-.macros small{color:var(--band-mute)}
+.macros small{color:var(--band-mute);font-size:13px}
 .water{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid rgb(255 255 255/.24)}
 .water button:first-child{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
 .water span{flex:1}.water b{font-size:18px}.water small{color:var(--band-mute)}
@@ -93,7 +94,7 @@ label.pri:has(:focus-visible),label.sec:has(:focus-visible),.seg label:has(:focu
 
 /* Bottom bar */
 #tabs{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom,0px)}
-#tabs .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:4px;align-items:center;padding-block:8px}
+#tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.6fr);gap:2px;align-items:center;padding-block:8px}
 #tabs button:not(.pri){display:grid;justify-items:center;font-size:13px;line-height:1.2;color:var(--mute);border-radius:10px;padding-block:3px}
 #t-add{padding:0 6px;white-space:nowrap}
 #tabs [aria-current]{color:var(--ink)!important;font-weight:700}
@@ -190,6 +191,7 @@ dialog #toast{bottom:16px}dialog .sf:not([hidden])~#toast{bottom:92px}
 <nav id="tabs" aria-label="Sections"><div class="wrap">
   <button data-do="tab" data-tab="diary" id="t-diary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg>Diary</button>
   <button data-do="tab" data-tab="foods" id="t-foods"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0zM8 7.5c0-2 2-2 2-4M13 7.5c0-2 2-2 2-4"/></svg>Foods</button>
+  <button data-do="tab" data-tab="tried" id="t-tried"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg>Tried</button>
   <button data-do="tab" data-tab="settings" id="t-settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>Settings</button>
   <button class="pri" data-do="add" id="t-add">Log food</button>
 </div></nav>
@@ -209,6 +211,7 @@ dialog #toast{bottom:16px}dialog .sf:not([hidden])~#toast{bottom:92px}
 <div id="toast" role="status" hidden></div>
 <!-- order matters: each file uses the ones above it -->
 <script src="basics.js"></script>
+<script src="my-foods.js"></script>
 <script src="foods.js"></script>
 <script src="store.js"></script>
 <script src="online.js"></script>

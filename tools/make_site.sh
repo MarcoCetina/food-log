@@ -4,7 +4,7 @@
 set -e
 rm -rf _site
 mkdir _site
-cp -R index.html app.js foods.js basics.js store.js ai.js online.js sw.js manifest.webmanifest icons fonts _site/
+cp -R index.html app.js foods.js my-foods.js basics.js store.js ai.js online.js sw.js manifest.webmanifest icons fonts _site/
 sed "s/const VERSION = \"dev\"/const VERSION = \"${1:-$(date +%Y%m%d%H%M%S)}\"/" sw.js > _site/sw.js
 grep -q 'const VERSION = "dev"' _site/sw.js && { echo "The version was not stamped into sw.js" >&2; exit 1; }
 echo "_site is ready"

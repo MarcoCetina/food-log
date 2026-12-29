@@ -2,6 +2,7 @@ _site/
 tests/shots/
 __pycache__/
 # Personal data never belongs in the project
+/resources/
 food-log-backup*
 food-diary*.csv
 my-foods*.csv
