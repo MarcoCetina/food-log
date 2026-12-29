@@ -126,6 +126,11 @@ change comes with a check for it, and all five must pass.
 Internet. Safari has no barcode reader, doesn't shorten the page for its keyboard (`aboveKeyboard()` in `app.js`), and may clear a
 website's data after a week unless it's opened from the home screen. Style a control yourself instead of leaving it to the browser.
 
+**How it should look:** `tests/measure.js` checks each screen for this, in `screens_test.py`. Words need a contrast of 4.5 to 1, and large words,
+icons and the edges of boxes 3 to 1, in both themes. Everything you tap answers to about 44 by 44 px. Nothing overlaps or is cut off.
+Use the colours at the top of `index.html`, never a new one in the middle of a style. Something with an edge can be used; a plain tinted
+box is only a message. Carrot is for the main button and the progress bars. Space separates groups, and thin lines only the rows of a list.
+
 ## Publishing
 
 Pushing to `main` runs the tests and then publishes to GitHub Pages (`.github/workflows/check-and-publish.yml`). The phone

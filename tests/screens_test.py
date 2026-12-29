@@ -6,6 +6,7 @@ from common import PHONE, ROOT, SHOTS, browsers, finish, listen, my_data, ok, se
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
 BAR = {"id": "bar", "name": "Protein bar with a rather long name, Salted caramel and hazelnut", "brand": "Acme", "shop": "MegaMart", "serving": "1 bar", "grams": 60, "kcal": 210, "protein": 20, "carbs": 18, "fat": 7}
 NET = dict(BAR, id="net", name="Oat drink", source="https://world.openfoodfacts.org/product/1")
+MEASURE = (ROOT / "tests" / "measure.js").read_text(encoding="utf8").split("\n", 1)[1]  # without its first comment
 # whatever sticks out: the page or the sheet scrolling sideways, or a button that isn't completely on the screen across its width
 OUT = """(() => { const s = document.getElementById("sh-b"), bad = [...document.querySelectorAll("button, select, input:not(.file)")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && (r.left < -11 || r.right > innerWidth + 1); });
   return [document.documentElement.scrollWidth - innerWidth, s.scrollWidth - s.clientWidth, ...bad.map((e) => e.id || e.textContent)].filter((x) => typeof x === "string" || x > 0); })()"""
@@ -16,7 +17,7 @@ with browsers() as (chrome, safari):
     site, webkit = serve(ROOT), safari()
 
     def open_on(browser, width, height, **more):
-        ctx = browser.new_context(**{**PHONE, "viewport": {"width": width, "height": height}}, service_workers="block", **more)
+        ctx = browser.new_context(**{**PHONE, "viewport": {"width": width, "height": height}, **more}, service_workers="block")
         my_data(ctx, BAR, NET)
         page = ctx.new_page()
         listen(page)
@@ -26,12 +27,12 @@ with browsers() as (chrome, safari):
         return ctx, page
 
     for name, browser, width, height, more in [("iphone", webkit, 393, 660, {"user_agent": IPHONE}), ("iphone-side", webkit, 734, 340, {"user_agent": IPHONE}),
-                                               ("fold-closed", chrome, 360, 740, {}), ("fold-open", chrome, 752, 740, {}), ("fold-side", chrome, 840, 300, {})]:
+                                               ("fold-closed", chrome, 360, 740, {}), ("fold-open", chrome, 752, 740, {}), ("fold-side", chrome, 840, 300, {}), ("fold-dark", chrome, 360, 740, {"color_scheme": "dark"}), ("small", chrome, 320, 640, {})]:
         ctx, pg = open_on(browser, width, height, **more)
         pause = lambda ms=200: pg.wait_for_timeout(ms)
-        out = {}
+        out, poor = {}, {}
         def look(screen):
-            pause(); pg.screenshot(path=str(SHOTS / f"s-{name}-{screen}.png")); out.update({screen: pg.evaluate(OUT)} if pg.evaluate(OUT) else {})
+            pause(); pg.screenshot(path=str(SHOTS / f"s-{name}-{screen}.png")); out.update({screen: pg.evaluate(OUT)} if pg.evaluate(OUT) else {}); wrong = pg.evaluate(MEASURE); poor.update({screen: wrong} if wrong else {})
         look("diary"); pg.click("#t-add"); look("log")
         ok(f"{name}: a sheet opens on its title, with no box around the cross", pg.evaluate("document.activeElement.id") == "sh-t", pg.evaluate("document.activeElement.id"))
         looks[name] = pg.evaluate("(() => { const c = getComputedStyle(document.getElementById('to')); return [c.backgroundColor, c.appearance, c.borderTopWidth, c.borderRadius]; })()")
@@ -43,10 +44,12 @@ with browsers() as (chrome, safari):
         pg.click("#a-go"); look("logged"); ok(f"{name}: it logs", pg.inner_text(".big b") == "210")
         pg.click("#t-foods"); look("foods"); pg.click("#t-add"); pause(); pg.click("#new-type"); look("form"); closed = pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').transform"); pg.click("summary"); look("details")
         ok(f"{name}: More details has the arrow, which turns", pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').content") == '""' and closed != pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').transform")); pg.click("#sh-x"); pg.click("#t-settings"); look("settings")
-        ok(f"{name}: nothing sticks out", not out, out)
         ok(f"{name}: home screen advice only on an iPhone", (pg.locator("#d-home").count() == 1) == name.startswith("iphone"))
+        pg.click("#t-tried"); look("tried"); pg.click("#t-add"); look("note"); pg.click("#sh-x"); pg.click("#t-diary"); pause(); r = pg.locator("#diary .row").first; r.scroll_into_view_if_needed(); at = r.bounding_box(); pg.mouse.move(at["x"] + 60, at["y"] + 15); pg.mouse.down(); pause(600); pg.mouse.up(); look("choosing"); pg.click("[data-do=unpick]")
+        ok(f"{name}: nothing sticks out", not out, out)
+        ok(f"{name}: easy to read and to tap, with nothing overlapping", not poor, poor)
         ctx.close()
-    ok("lists of choices look the same in every browser", len({str(v) for v in looks.values()}) == 1, looks)
+    ok("lists of choices look the same in every browser", len({str(v) for k, v in looks.items() if k != "fold-dark"}) == 1, looks)
 
     # the iPhone's keyboard covers the lower half instead of making the page shorter
     ctx, pg = open_on(webkit, 393, 660, user_agent=IPHONE); pg.click("#t-add"); pg.wait_for_timeout(200); pg.click("#a-newfood"); pg.wait_for_timeout(200); pg.click("#new-type"); pg.wait_for_timeout(200)

@@ -174,8 +174,8 @@ let goBack = null; // what the sheet's Back button does
 // Every screen in the sheet starts here: it keeps what the task is and drops the last screen's leftovers
 function screen(extra) {
   flow?.stop?.();
-  const { from = /foods|tried/.test(S.tab) ? S.tab : "diary", slot = slotNow(), draft, origin, q, code = "" } = flow || {};
-  flow = { from, slot, draft, origin, code, q: $("add-q")?.value ?? q ?? "", ...extra };
+  const { from = /foods|tried/.test(S.tab) ? S.tab : "diary", slot = slotNow(), draft, was, origin, q, code = "" } = flow || {};
+  flow = { from, slot, draft, was, origin, code, q: $("add-q")?.value ?? q ?? "", ...extra };
 }
 
 /* ---------- Folders ---------- */
@@ -423,7 +423,7 @@ function mealsHtml(pre, rows) {
   const crumbs = here ? `<nav class="path" aria-label="Folder"><button data-do="folder" data-id="" id="${pre}-top">All meals</button>${path.map((f) => `${ICON.right}<button data-do="folder" data-id="${esc(f.id)}" id="${pre}-at-${esc(f.id)}"${f.id === here ? ' aria-current="true"' : ""}>${esc(f.name)}</button>`).join("")}</nav>` : "";
   return `${crumbs}<ul class="${here ? "" : "first"}">${folders.map((f) => `<li><button class="row fold" id="${pre}-f-${esc(f.id)}" data-do="folder" data-id="${esc(f.id)}">${ICON.folder}<span><strong>${esc(f.name)}</strong><small>${plural(count(f), "meal")}</small></span>${ICON.right}</button></li>`).join("")}</ul>
     ${meals.length ? headed("Meals", pre === "a") + rows(meals.map((m) => ({ ...m, folder: undefined }))) : folders.length ? "" : `<p class="note">${here ? "This folder is empty." : "Group foods you eat together under your own name, such as “Ideal lunch” or “Wednesday lunch”. Folders are optional."}</p>`}
-    ${pre === "a" ? "" : `<div class="acts"><button class="sec" data-do="newMeal" id="${pre}-newmeal">Create meal</button><button class="sec" data-do="newFolder" id="${pre}-newfolder">New folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
+    ${pre === "a" ? "" : `<div class="acts"><button class="sec" data-do="newMeal" id="${pre}-newmeal">Create meal</button><button class="sec" data-do="newFolder" id="${pre}-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
 }
 
 const settingsHtml = () => `<div class="set">
@@ -478,7 +478,7 @@ function closeSheet() {
 // and could wipe a sheet that has already been opened again.
 function tidyUp() {
   flow?.stop?.();
-  const unsaved = flow?.from === "meal" && !flow.kept && flow.draft.items.length ? flow : null;
+  const unsaved = flow?.from === "meal" && !flow.kept && flow.draft.items.length && mealNow(flow.draft) !== flow.was ? flow : null;
   flow = goBack = null;
   $("sh-b").innerHTML = $("sh-f").innerHTML = "";
   $("toast").hidden = true;
@@ -668,15 +668,18 @@ function openMeal() {
   screen();
   const { draft } = flow, sum = total(draft.items), origin = flow.origin === "diary" ? () => { flow = { from: "diary", slot: flow.slot }; openList(); } : null;
   sheet(draft.id ? "Edit meal" : "Create meal", `<label class="f" style="padding:0">Meal name<input id="m-name" value="${esc(draft.name)}" autocomplete="off" placeholder="Ideal lunch"></label>
-    <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">New folder…</option></select></label>
+    <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">Create folder…</option></select></label>
     <h3 class="lab">Foods</h3>${draft.items.length ? `<p class="live"><b>${show(sum.kcal)}</b>kcal</p><dl class="mini">${macroCells(sum)}</dl>` : `<p>Add everything that goes into this meal.</p>`}
     <ul style="padding-top:8px">${draft.items.map((e, i) => `<li><button class="row" data-do="item" data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
     <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${!draft.items.length && S.day?.entries.length ? `<button class="sec" data-do="fromDiary" id="m-diary">Choose from your diary</button>` : ""}${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
     <p class="err" id="m-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveMeal">Save meal</button>${draft.id ? `<button class="txt bad" data-do="deleteMeal">Delete</button>` : ""}`, origin);
 }
+// Everything about a meal that can be changed, as one text, to tell whether anything was
+const mealNow = ({ name, folder, items }) => JSON.stringify([name, folder || "", items.map((i) => [i.food, i.name, i.amount, i.unit])]);
 function makeMeal(draft) {
   const origin = flow?.from === "diary" ? "diary" : "";
   flow = { from: "meal", slot: flow?.slot || slotNow(), origin, draft: { name: "", folder: "", items: [], ...draft } };
+  if (draft.id) flow.was = mealNow(flow.draft); // a saved meal, closed as it was, needs no warning
   openMeal();
 }
 
@@ -735,7 +738,7 @@ function dragName(grip, e) {
 // A folder's name and what it sits inside. saved(id) runs after it's saved.
 function openFolderForm(folder, saved, back) {
   screen({ folder, saved });
-  sheet(folder.id ? "Edit folder" : "New folder", `<label class="f" style="padding:0">Folder name<input id="d-name" value="${esc(folder.name)}" autocomplete="off" placeholder="Keto meals"></label>
+  sheet(folder.id ? "Edit folder" : "Create folder", `<label class="f" style="padding:0">Folder name<input id="d-name" value="${esc(folder.name)}" autocomplete="off" placeholder="Keto meals"></label>
     ${S.folders.length > (folder.id ? 1 : 0) ? `<label class="f">Inside<select id="d-parent"><option value="">Nothing, it's a main folder</option>${folderOptions(folder.parent, folder.id)}</select></label>` : ""}
     <p class="err" id="d-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveFolder">Save folder</button>${folder.id ? `<button class="txt bad" data-do="removeFolder">Remove folder, keep its meals</button>` : ""}`, back);
   $("d-name").focus();
@@ -1052,7 +1055,7 @@ async function openBackup() {
   const text = backupText(backup), name = `food-log-backup-${S.today}`;
   const file = new File([text], `${name}.txt`, { type: "text/plain" }); // phones refuse to share a .json file, so it goes as .txt
   Object.assign(flow, { text, file, filename: `${name}.json` });
-  sheet("Save a backup", `<p>One file with your whole log: ${contents(backup)}.</p>
+  sheet("Save a backup", `<p>One file with everything: ${contents(backup)}.</p>
     <div class="new">${S.files ? `<button class="pri" data-do="backupFile">Save to this ${HERE}</button>` : ""}
     ${ON_PHONE && navigator.canShare?.({ files: [file] }) ? `<button class="sec" data-do="backupSend">Send to Drive, email or another app</button>` : ""}
     <button class="sec" data-do="backupCopy" id="b-copy">Copy it as text</button><textarea class="box" id="b-text" rows="5" readonly hidden aria-label="Backup to copy"></textarea></div>

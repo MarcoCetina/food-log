@@ -16,13 +16,14 @@
 @font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF}
 @font-face{font-family:Archivo;src:url(fonts/archivo-ext.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-2BA,U+1E00-1EFF} /* macrons and other accents */
 /* Colours: aubergine header, white page, carrot for every main action.
-   light-dark(a, b) is the light and dark value of each colour. --ring marks the box you are in: carrot is too faint on white. */
+   light-dark(a, b) is the light and dark value of each colour. --ring marks the box you are in: carrot is too faint on white. --edge goes around boxes and
+   choices: at least 3 to 1 against what's on either side. Anything with an edge can be used, and a plain tinted box is only a message. */
 :root{color-scheme:light dark;
   --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);
   --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
-  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--bad:light-dark(#a3230f,#ff9c86)}
+  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-@supports not (color:light-dark(red,red)){:root{--bg:#fff;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
+@supports not (color:light-dark(red,red)){:root{--bg:#fff;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(104px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%} /* an iPhone on its side makes some text bigger otherwise */
@@ -34,7 +35,7 @@ button,label,input,select,summary{touch-action:manipulation} /* quick taps on + 
 svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 :focus-visible{outline:3px solid var(--ring);outline-offset:2px}
 [hidden]{display:none!important}
-a{color:inherit;font-weight:600}
+a{color:inherit;font-weight:600;padding-block:9px} /* the space above and below takes the tap, and moves nothing */
 .wrap{max-width:calc(720px + env(safe-area-inset-left,0px) + env(safe-area-inset-right,0px));margin:auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))} /* clear of the camera on a phone on its side */
 small{font-size:14px;color:var(--mute);font-weight:400}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -85,6 +86,7 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .pour button{position:relative;width:38px;min-height:36px;display:grid;place-items:center}
 .pour button::after{content:"";position:absolute;inset:-5px 0 -5px -6px}.pour button:last-child::after{inset:-5px -6px -5px 0} /* looks small, but takes a tap 44 px wide */
 .pour label{display:flex;align-items:center;gap:3px;color:var(--band-mute);font-size:13px}
+.pour label{min-height:44px;margin-block:-4px;cursor:text}
 .pour input{width:5ch;border:0;border-radius:6px;background:rgb(255 255 255/.14);color:#fff;font-size:16px;font-weight:700;text-align:center;padding:0;min-height:28px}
 .pour input::placeholder{color:#fff;opacity:1}
 
@@ -109,7 +111,7 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 /* Choosing foods in the diary for a meal: a tick in front of each, and the bar at the bottom says how many */
 #diary .row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .picking #tabs .wrap:first-child,#picks:empty{display:none}
-#tabs #picks{grid-template-columns:40px minmax(0,1fr) auto auto;gap:8px;font-weight:700;line-height:1.2}#picks:empty{display:none!important}#picks .pri{white-space:nowrap;padding-inline:12px}#tabs #picks button:not(.pri){place-items:center;align-content:center;color:var(--ink);font-size:16px}#tabs #picks button.bad:not(.pri){color:var(--bad)}#picks i{font-style:normal}@media(max-width:350px){#picks i{display:none}}
+#tabs #picks{grid-template-columns:44px minmax(0,1fr) auto auto;gap:6px;font-weight:700;line-height:1.2}#picks:empty{display:none!important}#picks .pri{white-space:nowrap;padding-inline:12px}#tabs #picks button:not(.pri){place-items:center;align-content:center;color:var(--ink);font-size:16px}#tabs #picks button.bad:not(.pri){color:var(--bad)}#picks i{font-style:normal}@media(max-width:350px){#picks i{display:none}nav#tabs button:not(.pri){font-size:12px}}
 .row[aria-pressed]{grid-template-columns:26px minmax(0,1fr) auto}
 .row[aria-pressed]::before{content:"";width:24px;height:24px;border-radius:50%;border:2px solid var(--mute)}
 .row[aria-pressed=true]::before{content:"✓";display:grid;place-items:center;border-color:var(--ink);background:var(--ink);color:var(--bg);font-size:15px;font-weight:800;line-height:1}
@@ -155,11 +157,11 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 /* A phone on its side: little height, so the bars give theirs to what's between them */
 @media(max-height:480px) and (min-width:560px){
   dialog{height:100%;border-radius:0}.sh{padding-block:4px}.sf{padding-block:6px max(6px,env(safe-area-inset-bottom,0px))}.sf .pri,.sf .sec{min-height:44px}
-  #tabs .wrap{padding-block:2px}#tabs button:not(.pri){align-content:center}#tabs button:not(.pri) svg{display:none}#t-add{min-height:40px}
+  #tabs .wrap{padding-block:2px}#tabs button:not(.pri){align-content:center}#tabs button:not(.pri) svg{display:none}#t-add{min-height:44px}
   #band .big b{font-size:56px}body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}}
 
 /* Finding a food */
-.find{display:flex;align-items:center;gap:8px;background:var(--field);border-radius:12px;padding-inline:12px}
+.find{display:flex;align-items:center;gap:8px;background:var(--field);border:1px solid var(--edge);border-radius:12px;padding-inline:12px}
 .find button{width:44px;display:grid;place-items:center;margin-inline-end:-6px}
 .find input{flex:1;border:0;background:none;min-height:50px;outline:0}
 .find:has(:focus-visible){outline:3px solid var(--ring)}
@@ -190,18 +192,19 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 .step button,.step input{height:64px;border-radius:14px;background:var(--field);border:0;display:grid;place-items:center;text-align:center}
 .step input{font-size:30px;font-weight:800;width:100%}
 .seg{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
-.seg label{flex:1 1 40%;position:relative;display:grid;place-items:center;min-height:46px;padding:4px 10px;border-radius:12px;border:2px solid var(--hair);text-align:center;line-height:1.2;cursor:pointer}
+.seg label{flex:1 1 40%;position:relative;display:grid;place-items:center;min-height:46px;padding:4px 10px;border-radius:12px;border:1px solid var(--edge);text-align:center;line-height:1.2;cursor:pointer}
 .seg label:has(:checked){background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
 .seg input{position:absolute;opacity:0}
 
 /* Forms */
 .f{display:block;font-weight:600;font-size:15px;padding-top:14px}
-.f input,.f select,.f textarea{display:block;width:100%;margin-top:5px;min-height:48px;border-radius:10px;border:2px solid transparent;background:var(--field);padding:8px 12px;font-weight:400;font-size:16px}
-.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--ring);outline:0}
+.f input,.f select,.f textarea{display:block;width:100%;margin-top:5px;min-height:48px;border-radius:10px;border:1px solid var(--edge);background:var(--field);padding:9px 13px;font-weight:400;font-size:16px}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring);outline:0}
 .two,.three{display:grid;gap:0 10px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 .three{grid-template-columns:repeat(3,minmax(0,1fr))}
 details{margin-top:18px;border-top:1px solid var(--hair)}
-summary{font-weight:600;min-height:48px;display:flex;align-items:center;cursor:pointer}
+details>summary+p{padding-top:8px}
+summary{position:relative;z-index:1;font-weight:600;min-height:48px;display:flex;align-items:center;cursor:pointer}
 summary{list-style:none}summary::-webkit-details-marker{display:none}
 /* the same arrow as on a meal in the diary: down is closed, up is open. A plus only ever means add */
 summary::after{content:"";margin-inline-start:auto;width:22px;height:22px;background:currentColor;--open:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");-webkit-mask:var(--open) center/contain no-repeat;mask:var(--open) center/contain no-repeat;transition:transform .16s}details[open]>summary::after{transform:rotate(180deg)}
@@ -211,8 +214,8 @@ summary::after{content:"";margin-inline-start:auto;width:22px;height:22px;backgr
 textarea{resize:vertical}
 /* Every browser draws its own box around a list of choices: one look for all */
 .f select,.sh select,select.box{-webkit-appearance:none;appearance:none;padding-inline-end:34px;background:conic-gradient(from -45deg at 50% 100%,currentColor 90deg,transparent 0) calc(100% - 13px) 52%/12px 6px no-repeat,var(--field)}
-.box{display:block;width:100%;min-height:48px;border-radius:10px;border:2px solid transparent;background:var(--field);padding:8px 12px;font-size:16px}
-.box:focus{border-color:var(--ring);outline:0}
+.box{display:block;width:100%;min-height:48px;border-radius:10px;border:1px solid var(--edge);background:var(--field);padding:9px 13px;font-size:16px}
+.box:focus{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring);outline:0}
 .file{position:absolute;opacity:0;width:1px;height:1px}
 .steps{counter-reset:n;display:grid;gap:26px}
 .steps li{counter-increment:n;display:grid;gap:10px;justify-items:start}
@@ -234,7 +237,7 @@ textarea{resize:vertical}
 #toast{--ring:light-dark(#ff8a2a,#a34700);position:fixed;inset:auto 12px calc(92px + env(safe-area-inset-bottom,0px));margin:auto;max-width:460px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink);color:var(--bg);border-radius:14px;padding:4px 8px 4px 16px;min-height:52px;font-weight:600;z-index:5}
 dialog #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}dialog .sf:not([hidden])~#toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 @media(max-height:480px) and (min-width:560px){#toast,dialog .sf:not([hidden])~#toast{bottom:calc(60px + env(safe-area-inset-bottom,0px))}}
-#toast button{padding:0 12px;color:light-dark(#ffb06e,#a34700);font-weight:700}
+#toast button{flex:none;padding:0 12px;color:light-dark(#ffb06e,#a34700);font-weight:700}
 </style>
 </head>
 <body>
