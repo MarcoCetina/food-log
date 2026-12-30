@@ -78,6 +78,21 @@ with browsers() as (chrome, safari):
         pg.click("#t-add"); pause(); ok(f"{width}: the big button lets you pick where", pg.inner_text("#sh-t").startswith("Log to") and pg.is_visible("#to")); pg.set_viewport_size({"width": width, "height": 380 if width < 560 else 230}); pause(); ok(f"{width}: Android's keyboard is up, so the menu makes room", not pg.is_visible("#tabs")); pg.set_viewport_size({"width": width, "height": 740}); pause()
         pg.click("#t-foods"); pause(); ok(f"{width}: another tab closes it and opens that one", not pg.is_visible("#sheet") and pg.is_visible("#lib-q")); ctx.close()
 
+    # + Log floats above four even tabs, and never stays in the way of what you're reading
+    for width, height in ((320, 640), (360, 740), (752, 740), (840, 300)):
+        ctx, pg = open_on(chrome, width, height); pause = lambda ms=350: pg.wait_for_timeout(ms); away = lambda: not pg.is_visible("#t-add")
+        tabs = [pg.locator(f"#t-{t}").bounding_box() for t in ("diary", "foods", "tried", "settings")]; box = pg.locator("#t-add").bounding_box()
+        ok(f"{width}: four even tabs, with + Log above them on the right", max(t["width"] for t in tabs) - min(t["width"] for t in tabs) < 1 and box["y"] + box["height"] < pg.locator("#tabs").bounding_box()["y"] and box["x"] > width / 2, (tabs, box))
+        pg.click("#add-lunch"); pause()
+        for _ in range(8): pg.click("[data-do=quick] >> nth=0"); pause(60)
+        pg.click("#sh-back"); pause(); ok(f"{width}: still there after logging", not away()); pg.click("#t-add"); pause(); pg.locator("#add-found .row").first.click(); pause(); pg.click("#a-go"); pause()
+        note, box = pg.locator("#toast").bounding_box(), pg.locator("#t-add").bounding_box(); ok(f"{width}: a message leaves + Log free", note["x"] + note["width"] <= box["x"] or note["y"] + note["height"] <= box["y"], (note, box)); pg.screenshot(path=str(SHOTS / f"s-float-{width}.png"))
+        pg.evaluate("scrollTo(0, 0)"); pause(); pg.mouse.move(width / 2, height / 2); pg.mouse.wheel(0, 40); pause(); pg.mouse.wheel(0, 160); pause(); ok(f"{width}: gone while you read down", away()); pg.screenshot(path=str(SHOTS / f"s-float-{width}-reading.png"))
+        pg.mouse.wheel(0, -60); pause(); ok(f"{width}: back when you scroll up a little", not away())
+        pg.mouse.wheel(0, 9000); pause(); last = pg.evaluate("Math.max(...[...document.querySelectorAll('#view *')].map((e) => e.getBoundingClientRect().bottom))")
+        ok(f"{width}: there at the end, with nothing under it", not away() and last <= pg.locator("#t-add").bounding_box()["y"], (last, pg.locator("#t-add").bounding_box())); pg.screenshot(path=str(SHOTS / f"s-float-{width}-end.png"))
+        ctx.close()
+
     # small tasks get a small panel, and the main button is always the last thing on the screen
     ctx, pg = open_on(chrome, 360, 740); pause = lambda ms=250: pg.wait_for_timeout(ms)
     def panel(what, *taps):
@@ -116,7 +131,7 @@ with browsers() as (chrome, safari):
     ok("unfolding the phone keeps what you were typing", pg.input_value("#amt") == "2.5" and pg.inner_text("#sh-t").startswith("Protein bar"))
     cdp = ctx.new_cdp_session(pg); cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 0, "bottom": 34, "left": 0, "right": 0}}); pg.wait_for_timeout(200)
     ok("the button is clear of the bar at the bottom edge", pg.evaluate(BUTTON)[1] <= 740 - 34, pg.evaluate(BUTTON)); pg.click(SHUT); pg.wait_for_timeout(200)
-    ok("so are the tabs", pg.evaluate("document.getElementById('t-add').getBoundingClientRect().bottom") <= 740 - 34)
+    ok("so are the tabs", pg.evaluate("document.getElementById('t-diary').getBoundingClientRect().bottom") <= 740 - 34)
     reach = """(id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = (x, y) => e.contains(document.elementFromPoint(x, y)); let w = 0, h = 0;
       for (let i = -40; i <= 40; i++) { w += hit(x + i, y); h += hit(x, y + i); } return [w, h]; }"""
     ok("the water buttons take a tap 44 px wide and high", all(n >= 43 for i in ("w-less", "w-more") for n in pg.evaluate(reach, i)), [pg.evaluate(reach, i) for i in ("w-less", "w-more")])

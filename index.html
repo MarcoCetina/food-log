@@ -140,9 +140,11 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 
 /* Bottom bar */
 #tabs{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom,0px)}
-#tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.5fr);gap:2px;align-items:center;padding-block:8px}
+#tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;align-items:center;padding-block:8px}
 #tabs button:not(.pri){display:grid;justify-items:center;font-size:var(--tiny);line-height:1.2;color:var(--mute);border-radius:var(--r);padding-block:5px}
-#t-add{margin-inline-start:6px;padding:0 6px;gap:4px;white-space:nowrap}#t-add svg{width:18px;height:18px;stroke-width:2.8}
+/* + Log floats above the menu, only in the Diary. It slides away while you scroll down to read: see "+ Log makes room" in app.js */
+#t-add{--up:80px;position:fixed;bottom:calc(var(--up) + env(safe-area-inset-bottom,0px));right:max(16px,env(safe-area-inset-right,0px),calc(50% - 344px));gap:4px;white-space:nowrap;box-shadow:0 3px 12px rgb(0 0 0/.3);transition:transform .18s,opacity .18s,visibility .18s}#t-add svg{width:18px;height:18px;stroke-width:2.8}
+#t-add.away{transform:translateY(24px);opacity:0;visibility:hidden}.picking #t-add,.typing #t-add,body:has(#sheet[open]) #t-add{display:none}
 #tabs [aria-current]{background:var(--here);color:var(--ink)!important;font-weight:700} /* where you are, in a soft tint: the full colour is for the button */
 #tabs [aria-current] svg{stroke-width:2.6}
 
@@ -170,15 +172,15 @@ dialog.page{width:100%;height:100%;margin:0;border-radius:0}
 .page .sh{background:var(--band);color:#fff;border:0;--ring:var(--acc);padding-inline:max(16px,env(safe-area-inset-left,0px),calc(50% - 344px)) max(4px,env(safe-area-inset-right,0px),calc(50% - 356px));padding-bottom:12px}
 .page .sb{padding-inline:max(16px,env(safe-area-inset-left,0px),calc(50% - 344px)) max(16px,env(safe-area-inset-right,0px),calc(50% - 344px))}
 #sh-s{flex:1 0 100%;padding-inline-start:40px;color:var(--band-mute);font-size:var(--small);line-height:1.2}
-dialog #tabs{position:static;flex:none}dialog #t-add{visibility:hidden}
+dialog #tabs{position:static;flex:none}
 .typing dialog #tabs{display:none}@media(max-height:480px) and (max-width:559px),(max-height:240px){dialog #tabs{display:none}} /* the keyboard is up, and the list needs the room */
 /* An iPhone's keyboard covers the page instead of making it shorter. app.js then says how much still shows (aboveKeyboard) */
 .typing dialog{height:min(var(--shown),860px);margin-block:var(--from) auto}.typing dialog.short{height:fit-content;max-height:var(--shown);margin-block:auto 0;inset-block-end:calc(100% - var(--from) - var(--shown))}.typing .sf{padding-bottom:12px}
 /* A phone on its side: little height, so the bars give theirs to what's between them */
 @media(max-height:480px) and (min-width:560px){
   dialog{height:100%;border-radius:0}.sh{padding-block:2px}.page .sh{padding-bottom:6px}.sf{padding-block:6px max(6px,env(safe-area-inset-bottom,0px))}.sf .pri,.sf .sec{min-height:44px}
-  #tabs .wrap{padding-block:2px}#tabs button:not(.pri){align-content:center}#tabs button:not(.pri) svg{display:none}#t-add{min-height:44px}
-  body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}}
+  #tabs .wrap{padding-block:2px}#tabs button:not(.pri){align-content:center}#tabs button:not(.pri) svg{display:none}#t-add{--up:58px;min-height:44px}
+  body{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))}}
 
 /* Finding a food */
 .find{display:flex;align-items:center;gap:8px;background:var(--field);border:1px solid var(--edge);border-radius:var(--r);padding-inline:12px}
@@ -262,6 +264,7 @@ textarea{resize:vertical}
 #toast{--ring:light-dark(#ff8a2a,#a34700);position:fixed;inset:auto 12px calc(92px + env(safe-area-inset-bottom,0px));margin:auto;max-width:460px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--ink);color:var(--bg);border-radius:var(--r);padding:2px 8px 2px 16px;min-height:var(--tall);font-weight:600;z-index:5}
 dialog #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}.page #toast{bottom:calc(80px + env(safe-area-inset-bottom,0px))}dialog .sf:not([hidden])~#toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 @media(max-height:480px) and (min-width:560px){#toast,dialog .sf:not([hidden])~#toast{bottom:calc(60px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:719px){#t-add:not([hidden])~#toast{right:124px;bottom:calc(80px + env(safe-area-inset-bottom,0px))}} /* beside + Log, so you can log the next food straight away */
 #toast button{flex:none;padding:0 12px;color:light-dark(#ffb06e,#a34700);font-weight:700}
 </style>
 </head>
@@ -273,8 +276,8 @@ dialog #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}.page #toast{b
   <button data-do="tab" data-tab="foods" id="t-foods"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0zM8 7.5c0-2 2-2 2-4M13 7.5c0-2 2-2 2-4"/></svg>Foods</button>
   <button data-do="tab" data-tab="tried" id="t-tried"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg>Tried</button>
   <button data-do="tab" data-tab="settings" id="t-settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>Settings</button>
-  <button class="pri" data-do="add" id="t-add" aria-label="Log to diary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log</button>
 </div><div class="wrap" id="picks"></div></nav>
+<button class="pri" data-do="add" id="t-add" aria-label="Log to diary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log</button>
 <dialog id="sheet" aria-labelledby="sh-t">
   <div class="sh">
     <button id="sh-back" data-do="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button>

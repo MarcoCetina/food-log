@@ -41,7 +41,7 @@
   }
   // words over other words
   const boxes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) { const n = walk.currentNode, p = n.parentElement; if (!n.data.trim() || !vis(p) || p.closest("#toast,#tabs,option,script,style,.sf,.sh")) continue; const g = document.createRange(); g.selectNodeContents(n); for (const r of g.getClientRects()) boxes.push([r, p, n.data.trim()]); }
+  while (walk.nextNode()) { const n = walk.currentNode, p = n.parentElement; if (!n.data.trim() || !vis(p) || p.closest("#toast,#tabs,#t-add,option,script,style,.sf,.sh")) continue; const g = document.createRange(); g.selectNodeContents(n); for (const r of g.getClientRects()) boxes.push([r, p, n.data.trim()]); }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const [a, p, s] = boxes[i], [b, q, t] = boxes[j]; if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 5) out.push(`OVERLAP “${s.slice(0, 24)}” / “${t.slice(0, 24)}”`); }
   const wide = root === document.body ? document.documentElement.scrollWidth - innerWidth : document.getElementById("sh-b").scrollWidth - document.getElementById("sh-b").clientWidth; if (wide > 0) out.push(`SIDEWAYS ${wide}`);
   scrollTo(0, at); document.getElementById("sh-b").scrollTop = inner;

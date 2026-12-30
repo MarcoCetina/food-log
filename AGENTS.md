@@ -19,7 +19,7 @@ with one or two plain sentences about what's different.
 5. **Three words, one meaning each.** "Log": I ate this. "Create": make a food, a meal or a folder for the list, which never touches the
    diary. "Add": put a food into a meal ("Add to Quick lunch", or "this meal" until it has a name), or write a note. Never "New", and
    never two of these jobs in one button. Log and Create also differ in colour and place, because the owner mixed them up when only the
-   word did: **+ Log** is orange, at the bottom right, and only in the Diary, with its place empty on the other pages. **Create food** or
+   word did: **+ Log** is orange, only in the Diary, and floats at the bottom right above the menu. It goes away while you scroll down to read. **Create food** or
    **Create meal** (what the switch shows) and **Add note** are white, beside the title of Foods and Tried.
    The plus in "Lunch +" logs to Lunch. In a list the button is a word: a plus beside the calories looks as if it raises them.
    A plus never means open. Something that opens has the down arrow, which turns when it's open.

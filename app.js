@@ -274,7 +274,7 @@ function draw() {
   const want = S.targets;
   if (shownTab !== S.tab) { // each tab is laid out once, so typing in its boxes is never interrupted
     shownTab = S.tab;
-    $("t-add").style.visibility = S.tab === "diary" ? "" : "hidden"; // you only log to the diary. Its place stays empty, so the tabs never move
+    $("t-add").hidden = S.tab !== "diary"; // you only log to the diary
     $("view").innerHTML = S.tab === "diary" ? '<div id="diary"></div>' : S.tab === "foods" ? `<div style="padding-top:16px">${finderHtml("lib")}</div>` : S.tab === "tried" ? triedPage() : settingsHtml();
     for (const b of document.querySelectorAll("#tabs [data-tab]")) b.toggleAttribute("aria-current", b.dataset.tab === S.tab);
   }
@@ -1713,6 +1713,18 @@ function aboveKeyboard() {
   classList.toggle("typing", typing);
   if (typing) { style.setProperty("--shown", `${seen.height}px`); style.setProperty("--from", `${seen.offsetTop}px`); }
 }
+
+// + Log makes room: it floats over the calories, so it goes away while you scroll down to read. It's back when you scroll up a little,
+// and at the end of the day, where there's nothing under it
+let scrolledFrom = 0, pageEnd = 0;
+addEventListener("scroll", () => {
+  const end = document.documentElement.scrollHeight - innerHeight, y = Math.min(Math.max(scrollY, 0), end); // Safari bounces past both ends
+  const middle = y > 8 && y < end - 8, grew = end !== pageEnd; // logging a food moves the page too, and that isn't reading
+  pageEnd = end;
+  if (middle && !grew && Math.abs(y - scrolledFrom) < 8) return; // a finger that trembles
+  if (!middle || !grew) $("t-add").classList.toggle("away", middle && y > scrolledFrom);
+  scrolledFrom = y;
+}, { passive: true });
 if (window.visualViewport) for (const moved of ["resize", "scroll"]) visualViewport.addEventListener(moved, aboveKeyboard);
 document.addEventListener("touchstart", () => {}, { passive: true }); // without this, Safari doesn't show a button being pressed
 addEventListener("beforeinstallprompt", (e) => { S.install = e; draw(); });
