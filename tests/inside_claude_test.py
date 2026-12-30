@@ -190,7 +190,7 @@ with chrome() as b:
     pg.click("#add-breakfast"); pause(); pg.fill("#add-q", "weet"); pause(150); pg.click("#add-found .row"); ok("your own starting amount is used", pg.input_value("#amt") == "3"); pg.click(SHUT); pause()
 
     # leaving an unsaved meal offers a way back; editing and removing folders
-    pg.click("#t-foods"); pause(); pg.locator("[name=lib-kind][value=meal]").check(force=True); pause(150); pg.click("#top-add"); pause(150); pg.fill("#m-name", "Lost?"); pg.click("[data-do=addItem]"); pause(150); pg.fill("#add-q", "apple"); pause(150); pg.click("#add-found [data-do=quick]"); pg.click(SHUT); pause()
+    pg.click("#t-foods"); pause(); pg.locator("[name=lib-kind][value=meal]").check(force=True); pause(150); pg.click("#top-add"); pause(150); pg.fill("#m-name", "Lost?"); pg.click("[data-do=addItem]"); pause(150); pg.fill("#add-q", "apple"); pause(150); pg.click("#add-found [data-do=quick]"); pg.click(SHUT); pause(); ok("the cross goes back to the meal first", pg.input_value("#m-name") == "Lost?"); pg.click(SHUT); pause()
     ok("unsaved meal can be reopened", pg.is_visible("#toast button")); pg.click("#toast button"); pause(); ok("nothing lost", pg.input_value("#m-name") == "Lost?" and pg.locator("[data-do=item]").count() == 1); pg.click("[data-do=saveMeal]"); pause()
     pg.locator("#lib-found .fold").first.click() if pg.locator("#lib-found .fold").count() else None; pause()
     if "Low carb" not in pg.inner_text("#lib-found .path"): pg.locator("#lib-found .fold").first.click(); pause()
@@ -199,7 +199,7 @@ with chrome() as b:
     ok("removing a folder keeps what was inside", names() == ["Ideal meals"] and len(lst("meals")) == 3 and "parent" not in next(iter(lst("folders").values())), (names(), lst("folders")))
 
     # products you've tried work here too
-    pg.click("#t-tried"); pause(); ok("nothing to scan with here", pg.locator("[data-do=scan]").count() == 0 and "scan" not in pg.inner_text("#tr-found")); pg.click("#top-add"); pause(150); pg.fill("#y-name", "Vanilla shake"); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
+    pg.click("#t-tried"); pause(); ok("nothing to scan with here", pg.locator("[data-do=scan]").count() == 0 and "scan" not in pg.inner_text("#tr-found")); pg.click("#top-add"); pause(150); pg.fill("#y-name", "Vanilla shake"); pg.locator(".seg label", has_text="Don't buy again").click(); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
     ok("a note is saved in Claude's database", [t["name"] + t["again"] + t["why"] for k, v in docs().items() if k.endswith("/tried") for t in v["list"]] == ["Vanilla shakenogassy"], docs().keys())
 
     # files, failure message, yesterday

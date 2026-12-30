@@ -4,8 +4,8 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const dir = process.argv[2] || __dirname + "/..";
 const ctx = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob });
 vm.runInContext(["basics", "my-data", "foods", "share", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
-  "\nthis.api = {MY_DATA, ownData, ownNames, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
-const { MY_DATA, ownData, ownNames, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
+  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
+const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
 
 let failed = 0, passed = 0;
 const near = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) <= 0.6);
@@ -104,14 +104,14 @@ function wrongWith(f) {
   }
   return bad;
 }
-const { foods: MY_FOODS = [], folders: myFolders = [], meals: myMeals = [], tried: myTried = [], targets: myTargets = {}, slots: mySlots = [], reasons: myReasons = [] } = MY_DATA;
+const { foods: MY_FOODS = [], folders: myFolders = [], meals: myMeals = [], order: myOrder = [], tried: myTried = [], targets: myTargets = {}, slots: mySlots = [], reasons: myReasons = [] } = MY_DATA;
 eq("foods in my-data.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f.id || f.name}: ${why}`)), []);
 eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [precise(total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal), f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
 // Everything that's kept can be changed in the app, without an AI. Added a field? Put it on its screen too. Only what the app fills in by itself is listed here
 const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), code = (name) => { const from = app.indexOf(`function ${name}(`); return app.slice(from, app.indexOf("\n}\n", from)); };
 const box = (form, start) => (k) => new RegExp(`\\b(text|number)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
 const SCREENS = {
-  foods: { by: ["id", "used", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
+  foods: { by: ["id", "used", "at", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
   tried: { by: ["id", "food", "at", "over", "gone"], can: box(code("openTried"), "y") },
   targets: { by: ["over"], can: (k) => app.includes(`["${k}", "`) },
   slots: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") }, // gone: the cross
@@ -126,13 +126,15 @@ eq("my-data.js holds nothing the app can't change", MY_FOODS.flatMap((f) => Obje
 // the rest of my-data.js: everything points at something that exists, and every value is one the app knows
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/, anyFood = (id) => MY_FOODS.some((f) => f.id === id) || id === WATER.id || BASICS.some((b) => "usda-" + b[0] === id), goodAmount = (food, text) => { const at = readAmount(text), f = at && ownData({ foods: MY_FOODS, meals: [{ id: "x", name: "x", items: [[food, text]] }] }).meals[0].items[0]; return !!f && Number.isFinite(total([f]).kcal) && (at.unit === "serving" || !!f.grams); };
 const slips = [
-  ...Object.keys(MY_DATA).filter((k) => !["foods", "folders", "meals", "tried", "targets", "slots", "reasons"].includes(k)).map((k) => `${k} isn't one of the lists`),
+  ...Object.keys(MY_DATA).filter((k) => !["foods", "folders", "meals", "order", "tried", "targets", "slots", "reasons"].includes(k)).map((k) => `${k} isn't one of the lists`),
   ...[["folders", myFolders], ["meals", myMeals], ["tried", myTried], ["slots", mySlots], ["reasons", myReasons]].flatMap(([kind, list]) => list.flatMap((o, i) => [
     ...(ID.test(o.id || "") ? [] : [`${kind}: the id "${o.id}" must be small letters, numbers and dashes`]), ...(o.name ? [] : [`${kind}: ${o.id} has no name`]), ...(list.some((x, j) => j < i && x.id === o.id) ? [`${kind}: ${o.id} is there twice`] : []),
     ...Object.keys(o).filter((k) => !(k in kinds[kind]) && k !== "items").map((k) => `${kind}: ${o.id} has ${k}, which the app doesn't know`)])),
   ...myFolders.filter((f) => f.parent && !myFolders.some((o) => o.id === f.parent)).map((f) => `folders: ${f.id} is inside a folder that isn't there`),
   ...myMeals.flatMap((m) => [...(m.folder && !myFolders.some((f) => f.id === m.folder) ? [`meals: ${m.id} is in a folder that isn't there`] : []), ...(m.items?.length ? [] : [`meals: ${m.id} has no foods`]),
     ...(m.items || []).flatMap(([id, amount]) => (!anyFood(id) ? [`meals: ${m.id} has a food that isn't there: ${id}`] : goodAmount(id, amount) ? [] : [`meals: ${m.id} has an amount the food can't be counted in: ${id}, ${amount}`]))]),
+  ...myOrder.filter((id, i) => ![...myFolders, ...myMeals].some((o) => o.id === id) || myOrder.indexOf(id) !== i).map((id) => `order: ${id} isn't a folder or a meal, or is there twice`),
+  ...myFolders.filter((f) => myMeals.some((m) => m.id === f.id)).map((f) => `folders: ${f.id} is also the id of a meal, and the order couldn't tell them apart`),
   ...myTried.flatMap((t) => [...(["no", "maybe", "yes"].includes(t.again) ? [] : [`tried: ${t.id}: again must be no, maybe or yes`]), ...(t.food && !anyFood(t.food) ? [`tried: ${t.id} is about a food that isn't there`] : []),
     ...(t.why || "").split(" ").filter((w) => w && !(myReasons.length ? myReasons : vm.runInContext("REASONS", ctx)).some((r) => r.id === w)).map((w) => `tried: ${t.id} has a reason that isn't there: ${w}`)]),
   ...Object.entries(myTargets).filter(([k, v]) => !(k in kinds.targets) || k === "over" || !(v > 0)).map(([k]) => `targets: ${k} must be a known target with a number`),
@@ -170,6 +172,10 @@ eq("its ml count, exactly, and nothing else does", [waterIn(drink), waterIn([{ .
 eq("water in a shared meal still counts", waterIn(readCode(makeCode([{ food: WATER, amount: 250, unit: "g" }], "Lunch")).items.map((i) => ({ ...i.food, food: "someone-elses", amount: i.amount, unit: i.unit }))), 250);
 eq("new numbers in a food don't undo your own version of a meal", stamp("meals", from().meals[0]) === stamp("meals", from({ foods: [{ ...shake, kcal: 999 }] }).meals[0]), true);
 eq("targets: the latest change wins", [ownTargets({ kcal: 1 }, {}), ownTargets({ kcal: 1 }, { kcal: 2 }), ownTargets({ kcal: 1, over: '{"kcal":2}' }, { kcal: 2 }), ownTargets({ kcal: 1, over: '{"kcal":2}' }, { kcal: 3 })].map((t) => t.kcal), [1, 2, 1, 3]);
+eq("the order of folders and meals: yours, until the file has a new one", [ownOrder({}, []), ownOrder({ list: ["b", "a"] }, []), ownOrder({}, ["my-a"]), ownOrder({ list: ["b", "my-a"], over: '["my-a"]' }, ["my-a"]), ownOrder({ list: ["b", "my-a"], over: '["my-a"]' }, ["my-c", "my-a"])], [[], ["b", "a"], ["my-a"], ["b", "my-a"], ["my-c", "my-a", "b"]]);
+const made = "0a1b2c3d-1111-4222-8333-444455556666", moved = from({ meals: [{ id: made, name: "Supper", folder: "gym", items: [["shake", "1 serving"]] }], order: [made] });
+eq("a meal made in the app and then put in the file is there once", [withMine("meals", [{ id: made, name: "Supper", items: [], used: 5 }], { mine: moved.meals }).map((m) => [m.id, m.items.length, m.used]), moved.order], [[[made, 1, 5]], [made]]);
+eq("the file's order finds its folders and meals", from({ order: ["lunch", "gym"] }).order, ["my-lunch", "my-gym"]);
 eq("categories left out of the file are only hidden", ownNames({}, [{ id: "breakfast", name: "Breakfast" }, { id: "snacks", name: "Snacks" }], [{ id: "breakfast", name: "Early" }]), [{ id: "breakfast", name: "Early" }, { id: "snacks", name: "Snacks", gone: true }]);
 eq("and the ones made in the app stay", ownNames({ list: [{ id: "x1", name: "Supper" }, { id: "x2", name: "early" }] }, [], [{ id: "breakfast", name: "Early" }]).map((s) => [s.id, !!s.gone]), [["breakfast", false], ["x1", false], ["x2", true]]);
 
@@ -275,6 +281,12 @@ const memory = (start) => {
   p = await memory({}); await p.putOne("reasons", { list: [{ id: "mine", name: "too sweet" }] }); await restoreBackup(p, readBackup(file({ reasons: [{ id: "r9", name: "Too sweet" }, { id: "r8", name: "Dry" }], tried: [{ id: "t9", name: "Cake", why: "r9 r8" }] })).data, false);
   eq("reasons travel too", [(await p.one("reasons")).list.map((r) => r.id), (await p.one("tried")).list[0].why], [["mine", "r8"], "mine r8"]);
   p = await memory({}); const plainPhone = await makeBackup(p); await restoreBackup(p, theirSlots, true); await restoreBackup(p, plainPhone, true); eq("and Undo goes back to the usual four", (await p.one("slots")).list, []);
+  const theirOrder = readBackup(file({ order: ["m2", "f1", "m2", "<b>", 5] })).data;
+  const added = (list) => list.filter((id) => !ownData(MY_DATA).order.includes(id)); // whatever my-data.js holds
+  p = await memory({}); await restoreBackup(p, theirOrder, false); eq("the order of folders and meals comes along, cleaned", added((await p.one("order")).list), ["m2", "f1"]);
+  await p.putOne("order", { list: ["f1", "m9"] }); await restoreBackup(p, theirOrder, false); eq("yours comes first when adding", added((await p.one("order")).list), ["f1", "m9", "m2"]);
+  await restoreBackup(p, theirs, true); eq("a backup from before there was an order leaves yours alone", added((await makeBackup(p)).order), ["f1", "m9", "m2"]);
+  await restoreBackup(p, theirOrder, true); eq("replacing takes theirs", (await makeBackup(p)).order, ["m2", "f1"]);
   eq("adding it twice changes nothing", await restoreBackup(s, theirs, false), { folders: 0, foods: 0, meals: 0, days: 0 });
   const before = now;
   await restoreBackup(s, theirs, true);

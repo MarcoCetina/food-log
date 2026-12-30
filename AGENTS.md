@@ -22,7 +22,8 @@ with one or two plain sentences about what's different.
    word did: **+ Log** is orange, only in the Diary, and floats at the bottom right above the menu. It goes away while you scroll down to read. **Create food** or
    **Create meal** (what the switch shows) and **Add note** are white, beside the title of Foods and Tried.
    The plus in "Lunch +" logs to Lunch. In a list the button is a word: a plus beside the calories looks as if it raises them.
-   A plus never means open. Something that opens has the down arrow, which turns when it's open.
+   A plus never means open. Something that opens has the down arrow, which turns when it's open. How a list is sorted changes with a tap, one way after the
+   other: the owner hates a dropdown there.
    Always say "calories", never kcal or energy.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
@@ -48,13 +49,18 @@ with one or two plain sentences about what's different.
     publish, and names whatever slipped through.
 
 15. **Many at once, and no accidents.** In the Diary, the first tap only highlights a food or a meal, to read its numbers, and a second tap opens it. A tap
-    anywhere else takes the highlight away. Holding a food chooses several: in the Diary, in a meal, and in the list while adding to a meal. In the
+    anywhere else takes the highlight away. Holding a food chooses several: in the Diary, in a meal, and in the list while adding to a meal. In Foods,
+    holding a folder or a meal chooses several: folders are removed straight away, with Undo, and their meals stay. With a meal among them it asks first. In the
     Diary, ticking a meal ticks all its foods and opens it, so some can be unticked. Swiping
     removes one from the Diary or a meal, with Undo and no question. Deleting a food or a meal from the list asks first (`askDelete()`), with two equal
     buttons, "No, keep" and "Yes, delete", neither orange. The buttons at the bottom are the same everywhere: Delete or Remove in red words on the left, 24 px
     from the orange one, and Cancel on the right. So Delete is never where Cancel or "Yes, delete" is. Nothing that deletes without asking sits where another
     button just was, and a second tap by accident in the same place does nothing (one rule for the whole bottom, where `app.js` listens for a click).
-    What has an order of its own is dragged by the dots on its left: the foods in a meal, eating categories and reasons (`dragRow()`).
+    What has an order of its own is dragged by the dots on its left: the foods in a meal, folders, meals, eating categories and
+    reasons (`dragRow()`). A folder or a meal that was never dragged comes after the others, by name (`inOrder()`).
+    Whatever is opened from a meal goes back to that meal, by the cross, a tap outside, Escape or the arrow, at the food just added (`leave()`). A tap outside
+    a form does nothing, so nothing typed is lost.
+    A note is written in Tried, or from a food's details in Foods, never where you log. Nothing is chosen in advance, so nothing says "Don't buy again" by mistake.
 
 ## How the code works
 
@@ -86,7 +92,7 @@ minute, and touches no code:
 
 1. Change or add the line in `my-data.js`. Its first comment explains every field. Copy the label exactly and don't round. If a
    number isn't on the label or from the maker, say so instead of guessing. Name foods as brand, product, flavour: each flavour
-   is its own food. Never change an `id` that has been published. "Opens at" is `opens`.
+   is its own food. A new food gets `at`, the day you add it. Never change an `id` that has been published. "Opens at" is `opens`.
 2. Run `node tests/logic_test.js`. It checks every line and says which food is wrong and why. Fix the food, not the check.
 3. Show the owner what changed, old and new. Publish when they say so.
 
@@ -169,7 +175,7 @@ The same files can also run as a private page inside Claude, where `window.claud
 ## The backup file
 
 One JSON file holds everything, one record per line, so any other app can take over:
-`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried, slots, reasons}`. The top of `store.js` explains each field.
+`{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried, slots, reasons, order}`. The top of `store.js` explains each field.
 Values are for one serving; `grams` means ml for liquids.
 
 ## Idea for later: logging in with a ChatGPT account

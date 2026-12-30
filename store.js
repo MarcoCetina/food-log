@@ -6,10 +6,10 @@
      claudeStore()   only for the copy that runs inside Claude: a private database on your Claude account.
 
    What is kept:
-     foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, shop, start, startIn, used, over, gone}
+     foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, shop, start, startIn, used, at, over, gone}
                    Values are for ONE serving. grams is the size of one serving. It means ml when liquid is true or the
                    serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. shop is where
-                   you buy it. over and gone are only for what comes from my-data.js and was changed or deleted here, for foods,
+                   you buy it. used is when you last logged it or put it in a meal, at when it was made (older foods don't have it). over and gone are only for what comes from my-data.js and was changed or deleted here, for foods,
                    folders, meals and notes alike: see withMine() in foods.js
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
@@ -21,6 +21,8 @@
      slots         {list: [{id, name, gone}]}                      your own eating categories, in order. Nothing saved means
                    SLOTS below. gone marks a removed one, which past days still show
      reasons       {list: [{id, name, gone}]}                      the same for the reasons in Tried. Empty means REASONS in foods.js
+     order         {list: [ids]}                                   folders and meals in the order you dragged them to, all in one list. One
+                   that isn't in it comes after the others, by name. So dragging never touches a folder or a meal
      view          {folder}                                        the folder that was open last
      backup        {at, since}                                     when a backup was last saved, and when this phone started
      ai            {kind, which, key, model}                       the connected AI, if any (see ai.js). Never goes into a backup
@@ -126,7 +128,7 @@ function claudeStore(db, uid) {
 
 /* ---------- Backup ----------
    One ordinary JSON file that holds the whole log, so any app, spreadsheet or AI can read it:
-     {app: "my-food-log", version: 1, saved, targets, foods: [...], folders: [...], meals: [...], days: [...], tried: [...], slots: [...], reasons: [...]}
+     {app: "my-food-log", version: 1, saved, targets, foods: [...], folders: [...], meals: [...], days: [...], tried: [...], slots: [...], reasons: [...], order: [...]}
    Raise version only if an older app could no longer read the file properly. */
 const BACKUP = { app: "my-food-log", version: 1 };
 
@@ -135,7 +137,7 @@ const BACKUP = { app: "my-food-log", version: 1 };
 const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])) };
 const FIELDS = {
   targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number", pour: "number", over: "string" },
-  foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", over: "string", gone: "boolean" },
+  foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", at: "string", over: "string", gone: "boolean" },
   tried: { id: "string", name: "string", brand: "string", shop: "string", barcode: "string", food: "string", again: "string", why: "string", note: "string", at: "string", over: "string", gone: "boolean" },
   slots: { id: "string", name: "string", gone: "boolean" },
   reasons: { id: "string", name: "string", gone: "boolean" },
@@ -149,13 +151,13 @@ const goodId = (id) => typeof id === "string" && /^[\w.~:@+-]{1,100}$/.test(id);
 
 // shown: also what comes from my-data.js, so the file is complete anywhere, even in a copy of the app without that data
 async function makeBackup(store, shown = false) {
-  const [targets, foods, folders, meals, days, tried, slots, reasons] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays(), store.one("tried"), store.one("slots"), store.one("reasons")]);
-  if (!shown) return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [], slots: slots.list || [], reasons: reasons.list || [] });
+  const [targets, foods, folders, meals, days, tried, slots, reasons, saved] = await Promise.all([store.one("targets"), store.list("foods"), store.list("folders"), store.list("meals"), store.allDays(), store.one("tried"), store.one("slots"), store.one("reasons"), store.one("order")]), order = ownOrder(saved);
+  if (!shown) return tidyBackup({ targets, foods, folders, meals, days, tried: tried.list || [], slots: slots.list || [], reasons: reasons.list || [], order });
   const all = (kind, list) => withMine(kind, list, { gone: true });
   return tidyBackup({ targets: ownTargets(targets), foods: all("foods", foods), folders: all("folders", folders), meals: all("meals", meals), days,
-    tried: all("tried", tried.list || []), slots: ownNames(slots, SLOTS, MINE.slots), reasons: ownNames(reasons, REASONS, MINE.reasons) });
+    tried: all("tried", tried.list || []), slots: ownNames(slots, SLOTS, MINE.slots), reasons: ownNames(reasons, REASONS, MINE.reasons), order });
 }
-function tidyBackup({ saved, targets, foods, folders, meals, days, tried, slots, reasons }) {
+function tidyBackup({ saved, targets, foods, folders, meals, days, tried, slots, reasons, order }) {
   const records = (list, kind) => (Array.isArray(list) ? list : []).map((o) => ({ from: o, o: only(o, kind) }));
   const kept = (list, kind) => records(list, kind).filter(({ o }) => goodId(o.id) && o.name);
   const eaten = (list, kind) => records(list, kind).map(({ o }) => o).filter((o) => o.name && o.amount > 0).map((o) => ({ ...o, unit: /^(g|tsp|tbsp)$/.test(o.unit) ? o.unit : "serving" }));
@@ -173,6 +175,7 @@ function tidyBackup({ saved, targets, foods, folders, meals, days, tried, slots,
     // a backup from before these lists existed says nothing about them, so restoring one leaves yours alone
     ...(Array.isArray(slots) ? { slots: categories } : {}),
     ...(Array.isArray(reasons) ? { reasons: kept(reasons, "reasons").map(({ o }) => o) } : {}),
+    ...(Array.isArray(order) ? { order: [...new Set(order.filter(goodId))] } : {}),
     ...(Array.isArray(tried) ? { tried: kept(tried, "tried").map(({ o }) => ({ ...o, again: /^(no|yes)$/.test(o.again) ? o.again : "maybe" })) } : {}),
   };
 }
@@ -197,6 +200,7 @@ async function restoreBackup(store, data, replace) {
     await store.putMany(name, list);
     brought[name] = list.length;
   }
+  if (data.order) await store.putOne("order", { list: replace ? data.order : [...now.order, ...data.order.filter((x) => !now.order.includes(x))], ...overMine("order") });
   // eating categories and reasons come before the days and notes that use them. One with the same name as yours becomes yours
   const become = {};
   for (const name of ["slots", "reasons"]) {

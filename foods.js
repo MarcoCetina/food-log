@@ -289,16 +289,18 @@ function readAmount(text) {
   const [, n, unit] = /^(\d+(?:\.\d+)?) (g|ml|servings?|tablespoons?|teaspoons?)$/.exec(text || "") || [];
   return n ? { amount: Number(n), unit: /^s/.test(unit) ? "serving" : /^ta/.test(unit) ? "tbsp" : /^te/.test(unit) ? "tsp" : "g" } : null;
 }
+// "my-" keeps what's in the file apart from what's made in the app. Something that was made in the app first keeps the id it got there, so it isn't shown twice
+const myId = (id) => (!id ? null : /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ? id : "my-" + id);
 const ownFood = ({ opens, ...f }) => {
   const at = readAmount(opens);
-  return { ...f, id: "my-" + f.id, ...(!at ? {} : at.unit === "serving" ? { start: at.amount } : { start: at.amount / f.grams, ...(isWeighed(f) ? {} : { startIn: "g" }) }) };
+  return { ...f, id: myId(f.id), ...(!at ? {} : at.unit === "serving" ? { start: at.amount } : { start: at.amount / f.grams, ...(isWeighed(f) ? {} : { startIn: "g" }) }) };
 };
-// my-data.js as the records the app uses. "my-" keeps them apart from what's made in the app. Without the file, the app is simply empty
-function ownData({ foods = [], folders = [], meals = [], tried = [], targets = {}, slots = [], reasons = [] }) {
-  const mine = foods.map(ownFood), my = (id) => (id ? "my-" + id : null);
+// my-data.js as the records the app uses. Without the file, the app is simply empty
+function ownData({ foods = [], folders = [], meals = [], order = [], tried = [], targets = {}, slots = [], reasons = [] }) {
+  const mine = foods.map(ownFood), my = myId;
   const foodFor = (id) => mine.find((f) => f.id === my(id)) || (id === WATER.id && WATER) || BASICS.filter((row) => "usda-" + row[0] === id).map(basicFood)[0];
   return {
-    foods: mine, targets, slots, reasons,
+    foods: mine, targets, slots, reasons, order: order.map(my),
     folders: folders.map((f) => pick({ id: my(f.id), name: f.name, parent: my(f.parent) }, ["id", "name", "parent"])),
     meals: meals.map((m) => ({ ...pick({ id: my(m.id), name: m.name, folder: my(m.folder) }, ["id", "name", "folder"]),
       items: m.items.flatMap(([id, amount]) => { const food = foodFor(id), at = readAmount(amount); return food && at ? [{ food: food.id, ...at, ...pick(food, VALUES) }] : []; }) })),
@@ -330,6 +332,8 @@ function ownNames(saved, first, mine) {
   const before = saved.list?.length ? saved.list : first.map((s) => ({ ...s, gone: true }));
   return [...mine, ...before.filter((s) => !mine.some((m) => m.id === s.id)).map((s) => (mine.some((m) => fold(m.name) === fold(s.name)) ? { ...s, gone: true } : s))];
 }
+// The order of folders and meals: yours, once you've dragged something, until the owner's list changes. What only you had put in order comes after
+const ownOrder = ({ list = [], over }, mine = MINE.order) => (list.length && isLatest({ over }, mine) ? list : [...mine, ...list.filter((id) => !mine.includes(id))]);
 // A meal's food with the numbers that food has now. The weight stays the same when its serving has become bigger or smaller.
 // When the two can't be compared, the meal keeps what it had.
 function freshItem(item, food) {

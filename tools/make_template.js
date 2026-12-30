@@ -7,7 +7,7 @@ const root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join
 
 // my-data.js with its explanations, but with nothing in it: whatever stands between a list's own brackets goes
 function blank(text) {
-  for (const kind of ["foods", "folders", "meals", "tried", "targets", "slots", "reasons"]) {
+  for (const kind of ["foods", "folders", "meals", "order", "tried", "targets", "slots", "reasons"]) {
     const start = new RegExp(`^ {2}${kind}: (?=[[{])`, "m").exec(text);
     if (!start) continue;
     const from = start.index + start[0].length, skip = /"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\/|[[\]{}]/g; // texts and comments may hold brackets too
@@ -23,9 +23,9 @@ function blank(text) {
 }
 const data = (text) => { const box = vm.createContext({}); vm.runInContext(text + "\nthis.d = MY_DATA;", box); return JSON.parse(JSON.stringify(box.d)); };
 
-// Words that only the owner's data can explain: ids, brands, shops, notes, and the names of folders and meals
+// Words that only the owner's data can explain: ids, brands, shops, notes, and the names of folders and meals, unless they're one plain word, such as "Lunch"
 function ownerWords(d) {
-  const all = [...["foods", "folders", "meals", "tried"].flatMap((k) => (d[k] || []).map((o) => o.id)), ...[...(d.foods || []), ...(d.tried || [])].flatMap((o) => [o.brand, o.shop, o.note]), ...[...(d.folders || []), ...(d.meals || [])].map((o) => o.name)];
+  const all = [...["foods", "folders", "meals", "tried"].flatMap((k) => (d[k] || []).map((o) => o.id)), ...[...(d.foods || []), ...(d.tried || [])].flatMap((o) => [o.brand, o.shop, o.note]), ...[...(d.folders || []), ...(d.meals || [])].map((o) => o.name).filter((name) => /\s/.test(name))];
   return [...new Set(all.filter((w) => w && w.length > 3))];
 }
 // Whether a text holds one of those as whole words: a brand called Ham isn't in "Graham"

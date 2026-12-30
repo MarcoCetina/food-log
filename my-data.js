@@ -5,6 +5,7 @@
      - what you change in the app stays until its line here changes again: the latest change wins
      - what you delete in the app stays deleted
    Never change an id once it's published: it's how the phone recognises a line. Small letters, numbers and dashes.
+   Something the owner made in the app comes here with the id the app gave it (it's in a backup), or it would show twice there.
    IF THE PROJECT IS PUBLIC, SO IS THIS FILE. Put in only what its owner is happy for anyone to read.
    Its owner said yes on 2026-12-30 to foods, supplements, meals, folders, notes in Tried, targets and categories. Never the diary or weight. */
 const MY_DATA = {
@@ -13,7 +14,8 @@ const MY_DATA = {
        size     grams (it means ml when liquid is true or the serving says ml). With it, any amount can be weighed
        grams    protein, carbs, fat, fibre, sugar, satfat.   milligrams: sodium
        opens    the amount it opens on when you log it: "40 g", "112 ml" or "1.5 servings". It only fills in the box
-       extras   brand, shop (where you buy it), barcode, spoon (what a level tablespoon weighs), liquid, source (web address)
+       extras   brand, shop (where you buy it), barcode, spoon (what a level tablespoon weighs), liquid, source (web address),
+                at (the day you add this line, "2026-12-31": it's what "Newest" goes by)
        odd      only when the energy really doesn't fit the macros: say why, and the check lets it through */
   foods: [
     { id: "dymatize-iso100-gourmet-chocolate", name: "ISO100 Hydrolysed, Gourmet Chocolate", brand: "Dymatize", serving: "1 scoop", grams: 32, kcal: 120, protein: 25, carbs: 2, fat: 1, sugar: 1, satfat: 0, sodium: 180, source: "https://www.dymatize.com/best-tasting-chocolate" },
@@ -67,7 +69,7 @@ const MY_DATA = {
 
   // Folders for meals: { id, name, parent }. parent is another folder's id, or left out
   folders: [
-    { id: "moderate-carb-diet", name: "Moderate-Carb Diet" },
+    { id: "moderate-carb-diet", name: "Moderate Carb" },
   ],
 
   // Saved meals: { id, name, folder, items: [["a food's id", "120 g"], ["usda-1105314", "1 serving"]] }. Amounts as in opens, or in
@@ -82,11 +84,16 @@ const MY_DATA = {
     { id: "post-workout-musashi-plant", name: "Post Workout, Musashi Plant", items: [["musashi-plant-protein-chocolate", "48 g"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
     { id: "chocolate-hazelnut-crunch-pot", name: "Chocolate-Hazelnut Crunch Pot", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["alternative-dairy-co-barista-soy-milk", "40 ml"], ["sweetleaf-sweet-drops-chocolate", "2 servings"], ["better-keto-store-protein-crisps-cocoa", "20 g"], ["choc-zero-dark-cocoa-hazelnut-spread", "10 g"]] },
     { id: "ideal-dinner-beef", name: "Ideal Dinner Beef", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["farrahs-low-carb-ultra-keto-wrap", "1 serving"]] },
-    { id: "ideal-lunch", name: "Ideal Lunch", folder: "moderate-carb-diet", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
+    { id: "ideal-lunch", name: "Lunch", folder: "moderate-carb-diet", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "ideal-dinner-shrimp", name: "Ideal Dinner Shrimp", items: [["shrimp-cooked", "150 g"], ["olivani-extra-virgin-olive-oil", "7.5 ml"], ["sb-magic-salt-original", "0.7 g"]] },
     { id: "breakfast-protein-shake-v2", name: "Breakfast Protein Shake v2", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["forty-thieves-almond-butter-smooth", "24 g"], ["redmond-re-lyte-lemon-lime", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "macadamia-10", name: "Macadamia 10", items: [["usda-2515378", "18 g"]] },
+    { id: "074883f1-c81f-430a-b8d5-1f0a10854539", name: "Dinner", folder: "moderate-carb-diet", items: [["sb-magic-salt-original", "0.7 g"], ["olivani-extra-virgin-olive-oil", "7.5 ml"], ["beef-top-sirloin-cooked-costco", "120 g"], ["farrahs-low-carb-ultra-keto-wrap", "1 serving"]] },
+    { id: "772cde72-aff6-46ee-a4ba-7ed2396f409a", name: "Hydration", folder: "moderate-carb-diet", items: [["water", "200 ml"], ["redmond-re-lyte-lemon-lime", "0.25 servings"]] },
   ],
+
+  // The order of folders and meals, as their ids in one list: ["quick-lunch", "keto"]. What isn't in it comes after, by name
+  order: ["772cde72-aff6-46ee-a4ba-7ed2396f409a", "breakfast-shake-dymatize", "ideal-lunch", "074883f1-c81f-430a-b8d5-1f0a10854539"],
 
   // Products tried: { id, name, brand, shop, barcode, food, again, why, note, at }. again is "no", "maybe" or "yes". why holds ids of
   // reasons with spaces between: "flavour bloated gassy other". food is a food's id. at is the day: "2026-12-30"

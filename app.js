@@ -103,7 +103,12 @@ const slotOf = (e) => (S.slots.some((s) => s.id === e.slot) ? e.slot : liveSlots
 const slotName = (id) => S.slots.find((s) => s.id === slotOf({ slot: id })).name;
 const plural = (n, word) => `${show(n)} ${word}${n === 1 ? "" : "s"}`;
 const byName = (a, b) => a.name.localeCompare(b.name);
-const byRecent = (list) => [...list].sort((a, b) => (b.used || 0) - (a.used || 0) || byName(a, b));
+const byUsed = (list) => [...list].sort((a, b) => (b.used || 0) - (a.used || 0) || byName(a, b));
+// The last one made comes first. One from my-data.js without a date counts by its place in that file, where new ones go at the end
+function byNewest(list) {
+  const place = new Map(MINE.foods.map((f, i) => [f.id, i + 1])), at = (f) => place.get(f.id) || 0;
+  return [...list].sort((a, b) => (b.at || "").localeCompare(a.at || "") || at(b) - at(a) || byName(a, b));
+}
 
 // Days are "2026-12-29" in the phone's own time zone
 const dayKey = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
@@ -142,11 +147,14 @@ const S = {
   pour: "",               // your own amount of water for one tap. Empty means the one from Settings, and it's empty again next time you open the app
   own: 0,                 // how many foods are saved here, without counting the ones that came with the app
   mealsKept: [],          // the meals as they were saved. S.meals has the same ones with today's numbers
-  aToZ: false,            // the order of your foods and of Tried: by name, or the latest first. Back to the latest first next time you open the app
+  sort: "used",           // the order of your foods: "used", "new" or "name" (see SORTS). Back to the last used next time you open the app
+  sortTried: "new",       // the same for Tried, which has no "used"
   kind: "food",           // "meal" or "food": which list the search screen shows
   swipe: "left",          // which way to swipe a food in the diary or in a meal to remove it: "left", "right", "both" or "off"
   folder: "",             // the folder open in the meals list. Saved, so logging a food opens where you left off
-  picked: null,           // while choosing foods in the diary, to save as a meal or remove: the ids of the ones ticked. A meal is ticked when all its foods are
+  order: [],              // the ids of folders and meals in the order you dragged them to: see inOrder()
+  picked: null,           // while choosing foods in the diary, to save as a meal or remove: the ids of the ones ticked. A meal is ticked when all its foods are.
+                          // In the Foods tab: the folders and meals ticked, to remove
   peeked: new Set(),      // meals that opened because you ticked them, so you can untick some of their foods. They close again when you stop choosing
   opened: new Set(),      // meals opened up in the diary to show their foods
   lit: "",                // the food or meal in the diary you tapped once: only highlighted, to read its numbers. A second tap opens it
@@ -182,6 +190,7 @@ let goBack = null; // what the sheet's Back button does
 // Every screen in the sheet starts here: it keeps what the task is and drops the last screen's leftovers
 function screen(extra) {
   flow?.stop?.();
+  if ($("m-name") && flow?.draft) flow.draft.at = $("sh-b").scrollTop; // your place in the meal, to come back to
   const { from = /foods|tried/.test(S.tab) ? S.tab : "diary", slot = slotNow(), chosen, draft, was, origin, q, code = "" } = flow || {};
   flow = { from, slot, chosen, draft, was, origin, code, q: $("add-q")?.value ?? q ?? "", ...extra };
 }
@@ -199,6 +208,40 @@ const isInside = (id, folder) => pathTo(id).some((f) => f.id === folder);
 const folderOf = (item, key) => (folderById(item[key]) ? item[key] : ""); // a missing folder counts as the top level
 const folderOptions = (now, not) => S.folders.filter((f) => !not || !isInside(f.id, not)).map((f) => [f.id, pathName(f.id)]).sort((a, b) => a[1].localeCompare(b[1]))
   .map(([id, name]) => `<option value="${esc(id)}"${id === now ? " selected" : ""}>${esc(name)}</option>`).join("");
+// In the order you dragged them to. One that you never dragged comes after the others, by name
+function inOrder(list) {
+  const at = new Map(S.order.map((id, i) => [id, i])), place = (o) => at.get(o.id) ?? at.size;
+  return [...list].sort((a, b) => place(a) - place(b) || byName(a, b));
+}
+const foldersIn = (id) => inOrder(S.folders.filter((f) => folderOf(f, "parent") === id)), mealsIn = (id) => inOrder(S.meals.filter((m) => folderOf(m, "folder") === id));
+let ordering = 0; // orders still being saved. What the database says meanwhile is older than what's on the screen
+async function putOrder(list) {
+  S.order = list;
+  draw();
+  ordering++;
+  await save(() => S.store.putOne("order", { list, ...overMine("order") }));
+  ordering--;
+}
+// One that goes to another folder leaves its place, so it comes last there
+const leavePlace = (ids) => { if (S.order.some((id) => ids.includes(id))) putOrder(S.order.filter((id) => !ids.includes(id))); };
+/* Takes away folders that sit side by side. What was inside moves up one level first, so nothing is lost if this stops half way.
+   Gives back what Undo does, or null when it couldn't be saved */
+async function takeFolders(list) {
+  const ids = list.map((f) => f.id), up = folderOf(list[0], "parent"), folders = S.folders.filter((f) => ids.includes(f.parent)), meals = S.mealsKept.filter((m) => ids.includes(m.folder)), before = S.order;
+  const put = (f) => S.store.put("folders", f.id, pick(f, ["id", "name", "parent", "over"])), putMeal = (m) => S.store.put("meals", m.id, mealDoc(m));
+  const ok = await save(async () => {
+    for (const f of folders) await put(changed("folders", { ...f, parent: up }));
+    for (const m of meals) await putMeal(changed("meals", { ...m, folder: up }));
+    for (const f of list) await discard("folders", { id: f.id, name: f.name });
+  });
+  if (!ok) return null;
+  leavePlace([...folders, ...meals].map((o) => o.id));
+  return async () => { if (await save(async () => { for (const f of [...list, ...folders]) await put(f); for (const m of meals) await putMeal(m); })) putOrder(before); };
+}
+const mealsInside = (list) => S.meals.some((m) => list.some((f) => isInside(m.folder, f.id)));
+const theirMeals = (list) => (mealsInside(list) ? `. ${list.length === 1 ? "Its" : "Their"} meals are still here.` : "");
+// "Keto", "3 folders" or "2 meals and 1 folder"
+const named = (folders, meals) => (folders.length + meals.length === 1 ? [...folders, ...meals][0].name : [[meals, "meal"], [folders, "folder"]].filter(([list]) => list.length).map(([list, word]) => plural(list.length, word)).join(" and "));
 let placed = false; // true once the remembered folder has arrived, or another one has been opened
 function openFolder(id) {
   placed = true;
@@ -230,7 +273,7 @@ function changeDay(date, change) {
   return queue[date];
 }
 
-const foodDoc = (f) => pick(f, [...VALUES, "barcode", "source", "shop", "start", "startIn", "used", "over"]);
+const foodDoc = (f) => pick(f, [...VALUES, "barcode", "source", "shop", "start", "startIn", "used", "at", "over"]);
 const mealDoc = (m) => ({ ...pick(m, ["name", "folder", "used", "over"]), items: m.items });
 const itemOf = (food, amount, unit) => ({ ...(food.id ? { food: food.id } : {}), amount, unit, ...pick(food, VALUES) });
 
@@ -244,6 +287,7 @@ async function keepFood(food, id) {
   const saved = { ...old, ...food, id: id || old?.id || newId() };
   if (!id && !food.barcode) saved.barcode = old?.barcode; // reading the same food again doesn't forget its barcode or its shop
   if (!id && !food.shop) saved.shop = old?.shop;
+  if (!old) saved.at = new Date().toISOString();
   return (await save(() => S.store.put("foods", saved.id, changed("foods", { ...foodDoc(saved), id: saved.id })))) && saved;
 }
 
@@ -257,7 +301,7 @@ function logFood(food, amount, unit, slot) {
   const item = itemOf(food, amount, unit);
   addEntries([item], slot);
   // moves it to the top of your foods. A starter food is copied into them the first time you eat it.
-  save(() => S.store.put("foods", food.id, foodDoc({ ...food, used: Date.now() })));
+  save(() => S.store.put("foods", food.id, foodDoc({ ...food, used: Date.now(), ...(food.basic ? { at: new Date().toISOString() } : {}) })));
 }
 const timesMeal = (meal, times) => meal.items.map((i) => ({ ...i, amount: precise(i.amount * times) }));
 function logMeal(meal, times, slot) {
@@ -290,7 +334,7 @@ function draw() {
   if (S.tab === "diary") paint($("diary"), diaryHtml());
   const n = S.picked?.size;
   document.body.classList.toggle("picking", !!S.picked);
-  paint($("picks"), S.picked ? `<button data-do="unpick" aria-label="Stop choosing">${ICON.cross}</button><span role="status">${n ? `${n} <i>chosen</i>` : "Tap the foods you want"}</span>${n ? `<button class="txt bad" data-do="dropPicked" id="p-drop">Remove</button><button class="pri" data-do="keepPicked" id="p-save">Save as meal</button>` : ""}` : "");
+  paint($("picks"), S.picked ? `<button data-do="unpick" aria-label="Stop choosing">${ICON.cross}</button><span role="status">${n ? `${n} <i>chosen</i>` : "Tap the foods you want"}</span>${n && S.tab === "foods" ? `<button class="txt bad" data-do="dropSaved" id="p-drop">${S.meals.some((m) => S.picked.has(m.id)) ? "Delete" : "Remove"}</button>` : n ? `<button class="txt bad" data-do="dropPicked" id="p-drop">Remove</button><button class="pri" data-do="keepPicked" id="p-save">Save as meal</button>` : ""}` : "");
   if (S.tab === "foods") paint($("lib-found"), listHtml($("lib-q").value, false));
   if (S.tab === "tried") paint($("tr-found"), triedHtml($("tr-q").value));
   if (S.tab === "settings") {
@@ -405,19 +449,23 @@ const finderHtml = (id, foodsOnly) => `<div class="find">${ICON.search}<input id
   ${foodsOnly ? "" : `<div class="seg" role="radiogroup" aria-label="Show">${[["meal", "Meals"], ["food", "Foods"]].map(([k, name]) => `<label><input type="radio" name="${id}-kind" value="${k}"${k === S.kind ? " checked" : ""}>${name}</label>`).join("")}</div>`}
   <div id="${id}-found"></div>`;
 
+// The dots a row is dragged by. data: what moveRow() needs to know which one it is
+const gripHtml = (id, name, data) => `<button class="grip" ${data} id="${id}" aria-label="Move ${name}: drag it, or use the arrow keys">${ICON.grip}</button>`;
 // A list's heading, saying what the numbers down its right side are
 const headed = (title, adding) => `<h3 class="lab cols${adding ? " by-add" : ""}"><span>${title}</span><span>Calories</span></h3>`;
-// Says how a list is ordered. Tapping it changes to the other way
-const orderHtml = (pre) => `<button class="order" data-do="order" id="${pre}-order">${S.aToZ ? "A to Z" : "Latest first"}${ICON.order}</button>`;
+// Says how a list is ordered. Each tap changes to the next way. Used: you logged it, or put it in a meal. Newest: when it was made
+const SORTS = [["used", "Last used"], ["new", "Newest"], ["name", "A to Z"]];
+const sortHtml = (pre, now) => `<button class="order" data-do="order" id="${pre}-order">${SORTS.find(([k]) => k === now)[1]}${ICON.order}</button>`;
 function listHtml(typed, adding) {
   if (!S.foods) return `<p class="note" role="status">${S.broken ? esc(S.broken) : "Opening your foods…"}</p>`;
-  const q = typed.trim(), pre = adding ? "a" : "l", foodsOnly = flow?.from === "meal", picked = adding && foodsOnly && flow.picked; // picked: choosing several to add
-  const row = (f) => {
+  const q = typed.trim(), pre = adding ? "a" : "l", foodsOnly = adding && flow?.from === "meal"; // a meal only takes foods. The list behind it stays as it was
+  const sorts = !adding && !q && S.kind === "meal", picked = adding ? foodsOnly && flow.picked : sorts && S.picked; // sorts: your meals in the Foods tab, to put in order. picked: choosing several, to add or to remove
+  const row = (f, i, list) => {
     const about = f.items ? [pathName(f.folder), plural(f.items.length, "food")] : [f.brand, f.shop, servingText(f), cameFrom(f)], sum = f.items ? total(f.items) : f;
-    return `<li${adding && !picked ? ' class="food"' : ""}><button class="row" id="${pre}-${esc(f.id)}" ${picked ? `data-do="pickFood" aria-pressed="${picked.has(f.id)}"` : `data-do="${f.items ? "meal" : "food"}"`} data-id="${esc(f.id)}"><span>${esc(f.name)}<small>${esc(about.filter(Boolean).join(" · "))}</small>${!f.items && triedOf(S.tried, f)?.again === "no" ? `<small class="no">${AGAIN[0][1]}</small>` : ""}</span><b>${show(sum.kcal)}${macroShort(sum)}</b></button>
+    return `<li${adding && !picked ? ' class="food"' : ""}>${sorts && !picked && list.length > 1 ? gripHtml(`l-grip-${esc(f.id)}`, esc(f.name), `data-saved="${esc(f.id)}"`) : ""}<button class="row" id="${pre}-${esc(f.id)}" ${picked ? `data-do="${adding ? "pickFood" : "pickSaved"}" aria-pressed="${picked.has(f.id)}"` : `data-do="${f.items ? "meal" : "food"}"`} data-id="${esc(f.id)}"><span>${esc(f.name)}<small>${esc(about.filter(Boolean).join(" · "))}</small>${!f.items && triedOf(S.tried, f)?.again === "no" ? `<small class="no">${AGAIN[0][1]}</small>` : ""}</span><b>${show(sum.kcal)}${macroShort(sum)}</b></button>
       ${adding && !picked ? `<button class="plus" id="q-${esc(f.id)}" data-do="quick" data-id="${esc(f.id)}" aria-label="${foodsOnly ? "Add" : "Log"} ${esc(f.name)}">${foodsOnly ? "Add" : "Log"}</button>` : ""}</li>`;
   };
-  const rows = (list) => `<ul>${list.slice(0, limit).map(row).join("")}</ul>${list.length > limit ? `<button class="txt" data-do="showMore" id="${pre}-more">Show more</button>` : ""}`;
+  const rows = (list) => `<ul${sorts ? ' class="sorts"' : ""}>${list.slice(0, limit).map(row).join("")}</ul>${list.length > limit ? `<button class="txt" data-do="showMore" id="${pre}-more">Show more</button>` : ""}`;
 
   // one quiet way out for something that isn't in the list, under it: your own foods come first
   const missing = (word) => (adding && !picked ? `<p class="miss">Not in the list? <button class="txt" data-do="new${word}" id="a-new${word.toLowerCase()}">Create ${word.toLowerCase()}</button></p>` : "");
@@ -430,19 +478,19 @@ function listHtml(typed, adding) {
       + (q.length < 3 || picked ? "" : `<div class="more">${ON_PHONE ? `<button class="sec" data-do="searchOnline" id="${pre}-online">Search online for “${esc(q)}”</button>` : ""}${S.ai ? `<button class="sec" data-do="lookUp" id="${pre}-ask">Ask ${S.ai.name} to find “${esc(q)}”</button>` : ""}</div>`);
   }
   if (!foodsOnly && S.kind === "meal") return mealsHtml(pre, rows) + missing("Meal");
-  return (S.foods.length ? headed(orderHtml(pre), adding && !picked) + rows(S.aToZ ? [...S.foods].sort(byName) : byRecent(S.foods))
+  return (S.foods.length ? headed(sortHtml(pre, S.sort), adding && !picked) + rows(S.sort === "name" ? [...S.foods].sort(byName) : (S.sort === "new" ? byNewest : byUsed)(S.foods))
     : `<p class="note">No foods saved yet. ${adding ? "Search" : "Tap Create food, or search"} for something like “egg” or “banana”.</p>`) + missing("Food");
 }
 
 // Folders work like the ones on a computer: tap to go in, tap a name in the path to go back out
 function mealsHtml(pre, rows) {
   const here = folderOf({ folder: S.folder }, "folder"), path = pathTo(here);
-  const folders = S.folders.filter((f) => folderOf(f, "parent") === here).sort(byName), meals = S.meals.filter((m) => folderOf(m, "folder") === here).sort(byName);
+  const folders = foldersIn(here), meals = mealsIn(here), sorts = pre === "l", picked = sorts && S.picked;
   const count = (f) => S.meals.filter((m) => isInside(m.folder, f.id)).length;
   const crumbs = here ? `<nav class="path" aria-label="Folder"><button data-do="folder" data-id="" id="${pre}-top">All meals</button>${path.map((f) => `${ICON.right}<button data-do="folder" data-id="${esc(f.id)}" id="${pre}-at-${esc(f.id)}"${f.id === here ? ' aria-current="true"' : ""}>${esc(f.name)}</button>`).join("")}</nav>` : "";
-  return `${crumbs}<ul class="${here ? "" : "first"}">${folders.map((f) => `<li><button class="row fold" id="${pre}-f-${esc(f.id)}" data-do="folder" data-id="${esc(f.id)}">${ICON.folder}<span><strong>${esc(f.name)}</strong><small>${plural(count(f), "meal")}</small></span>${ICON.right}</button></li>`).join("")}</ul>
+  return `${crumbs}<ul class="${here ? "" : "first"}${sorts ? " sorts" : ""}">${folders.map((f) => `<li>${sorts && !picked && folders.length > 1 ? gripHtml(`l-grip-${esc(f.id)}`, esc(f.name), `data-saved="${esc(f.id)}"`) : ""}<button class="row fold" id="${pre}-f-${esc(f.id)}" ${picked ? `data-do="pickSaved" aria-pressed="${picked.has(f.id)}"` : 'data-do="folder"'} data-id="${esc(f.id)}">${ICON.folder}<span><strong>${esc(f.name)}</strong><small>${plural(count(f), "meal")}</small></span>${picked ? "" : ICON.right}</button></li>`).join("")}</ul>
     ${meals.length ? headed("Meals", pre === "a") + rows(meals.map((m) => ({ ...m, folder: undefined }))) : folders.length ? "" : `<p class="note">${here ? "This folder is empty." : "Group foods you eat together under your own name, such as “Quick lunch” or “Wednesday lunch”. Folders are optional."}</p>`}
-    ${pre === "a" ? "" : `<div class="acts"><button class="txt" data-do="newFolder" id="${pre}-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
+    ${!sorts || picked ? "" : `<div class="acts"><button class="txt" data-do="newFolder" id="${pre}-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
 }
 
 const settingsHtml = () => `<div class="set">
@@ -503,12 +551,16 @@ function sheet(title, body, foot = "", back = null, kind = "") {
     $("sh-t").focus({ preventScroll: true }); // on the title: Safari would draw a box around the cross instead
   }
 }
-// Asks once more before a food or a meal goes. job: what Delete runs. back: what No goes back to. Two equal buttons, neither orange: the app has no opinion
-function askDelete(name, job, back, extra) {
+// Asks once more before a food or a meal goes. more: what else to say. job: what Delete runs. back: what No goes back to. Two equal buttons, neither orange: the app has no opinion
+function askDelete(name, job, back, extra, more = "") {
   screen(extra);
-  sheet(`Delete ${name}?`, "<p>Days you've already logged stay as they are.</p>", `<button class="sec" data-do="back" id="unsure">No, keep</button><button class="sec bad" data-do="${job}" id="sure">Yes, delete</button>`, back, "short");
+  sheet(`Delete ${name}?`, `<p>Days you've already logged stay as they are.${more}</p>`, `<button class="sec" data-do="back" id="unsure">No, keep</button><button class="sec bad" data-do="${job}" id="sure">Yes, delete</button>`, back, "short");
   notATap(500); // a second tap by accident isn't an answer
 }
+/* Leaving with the cross, Escape or the phone's back gesture. Whatever you opened from a meal, such as the list to add from, goes back to
+   that meal, so you see what you added. Anywhere else it closes. The arrow goes back one screen */
+const insideMeal = () => flow?.from === "meal" && !$("m-name");
+function leave() { if (insideMeal()) openMeal(); else closeSheet(); }
 function closeSheet() {
   $("sheet").close();
   tidyUp();
@@ -606,7 +658,7 @@ function openAmount(food, options) {
     <p class="lab" id="n-size" style="text-align:center" hidden></p>
     ${slot ? `<label class="f">${remove ? "Logged to" : "Log it to"}<select id="a-slot">${slotOptions(slot)}</select></label>` : ""}
     <p class="err" id="a-err" role="alert" hidden></p>${more}
-    ${edited ? `<p style="padding-top:16px"><button class="txt" data-do="editFood">Edit this food's details</button></p>${spoonOf(food) || food.basic || String(foodId).startsWith("usda-") ? "" : `<p><button class="txt" data-do="editFood" data-spoon="1">Measure in teaspoons or tablespoons</button></p>`}` : ""}${meal ? "" : `<p><button class="txt" data-do="noteFood" id="a-note">${triedOf(S.tried, { ...food, id: foodId }) ? "Change your note about it" : "Add a note, such as “don't buy again”"}</button></p>`}`,
+    ${edited ? `<p style="padding-top:16px"><button class="txt" data-do="editFood">Edit this food's details</button></p>${spoonOf(food) || food.basic || String(foodId).startsWith("usda-") ? "" : `<p><button class="txt" data-do="editFood" data-spoon="1">Measure in teaspoons or tablespoons</button></p>`}` : ""}`,
   `${remove ? `<button class="txt bad" data-do="amountRemove" id="a-remove">Remove</button>` : ""}<button class="pri" data-do="amountDone" id="a-go">${button || `Log to ${esc(slotName(slot))}`}</button>${fresh ? `<button class="sec" data-do="close" id="a-not">Not now</button>` : ""}`, back);
   if (!button) $("a-go").dataset.follows = "slot";
   flow.unit = unitNow();
@@ -649,7 +701,7 @@ function openForm(food, { title = "Create food", id, photo, back = null, onSave,
     <button class="sec" data-do="askSpoon" id="f-ask">Check with ${S.ai?.name || "AI"}</button>
     <details><summary>More details</summary><div class="two">${number("fibre", "Fibre, g", food.fibre)}${number("sugar", "Sugar, g", food.sugar)}${number("satfat", "Saturated fat, g", food.satfat)}${number("sodium", "Sodium, mg", food.sodium)}</div>
       ${text("barcode", "Barcode", food.barcode, 'inputmode="numeric"')}${text("source", "Web link, where the numbers are from", food.source, 'inputmode="url" placeholder="https://"')}</details>
-    ${id || food.basic ? `<p style="padding-top:12px"><button class="txt" data-do="shareFood" id="f-share">Share this food</button></p>` : ""}
+    ${id || food.basic ? `<p style="padding-top:12px"><button class="txt" data-do="shareFood" id="f-share">Share this food</button></p>${flow.from === "foods" ? `<p><button class="txt" data-do="noteFood" id="f-note">${triedOf(S.tried, { ...food, id: id || food.id }) ? "Change your note" : "Add a note"}</button></p>` : ""}` : ""}
     <p class="err" id="f-err" role="alert" hidden></p>`,
   `${id ? `<button class="txt bad" data-do="askDeleteFood" id="f-delete">Delete</button>` : ""}<button class="pri" data-do="saveForm">${onSave ? "Done" : "Save"}</button>`, back);
   $("f-start").dataset.auto = food.start ? "" : "1";
@@ -703,6 +755,8 @@ function spoonBoxes(from) {
 }
 // "example.com" from a web address, or empty when it isn't one
 const siteOf = (address) => { try { return /^https?:/.test(address) ? new URL(address).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
+// A food's details as typed so far, to come back to after another screen
+const formNow = () => ({ ...pick(flow.base, ["id", "basic"]), ...readForm() });
 function readForm() {
   const text = (key) => $("f-" + key).value.trim(), number = (key) => num(text(key));
   const link = text("source"), energy = number("kcal"), serving = text("serving") || "1 serving", size = formServing(), inGrams = $("f-startin").value === "g", start = $("f-start").dataset.auto ? null : (number("start") || 0) / (inGrams ? size.grams : 1);
@@ -721,24 +775,24 @@ const mealTitle = ({ id, name }) => `${id ? "Edit" : "Create"} ${name.trim() || 
 // Save makes way while you choose foods. Delete is on the left, as in every sheet: Cancel and "Yes, delete" are on the right, so it's never where they are
 const mealFoot = ({ picked, draft }) => (picked ? `<button class="pri" data-do="dropItems" id="m-drop">Remove ${plural(picked.size, "food")}</button><button class="txt" data-do="unpickItems" id="m-unpick">Cancel</button>`
   : `${draft.id ? `<button class="txt bad" data-do="askDeleteMeal" id="m-delete">Delete</button>` : ""}<button class="pri" data-do="saveMeal">Save meal</button>`);
-// Draws the meal again without losing your place in it
-function redrawMeal(picked) { const at = $("sh-b").scrollTop; openMeal(picked); $("sh-b").scrollTop = at; }
 function dropItems(gone) {
   const { draft } = flow, { items } = draft, before = [...items];
   items.splice(0, items.length, ...items.filter((e) => !gone.has(e)));
-  redrawMeal();
-  toast(`${gone.size === 1 ? [...gone][0].name : plural(gone.size, "food")} removed`, "Undo", () => { items.splice(0, items.length, ...before); if (flow?.draft === draft && $("m-name")) redrawMeal(); });
+  openMeal();
+  toast(`${gone.size === 1 ? [...gone][0].name : plural(gone.size, "food")} removed`, "Undo", () => { items.splice(0, items.length, ...before); if (flow?.draft === draft && $("m-name")) openMeal(); });
 }
 function openMeal(picked = null) {
   screen({ picked });
-  const { draft } = flow, sum = total(draft.items), origin = flow.origin === "diary" ? () => { flow = { from: "diary", slot: flow.slot, chosen: flow.chosen }; openList(); } : null;
+  const { draft } = flow, { seen } = draft, last = draft.items.at(-1), sum = total(draft.items), origin = flow.origin === "diary" ? () => { flow = { from: "diary", slot: flow.slot, chosen: flow.chosen }; openList(); } : null;
   sheet(mealTitle(draft), `<label class="f" style="padding:0">Meal name<input id="m-name" value="${esc(draft.name)}" autocomplete="off" placeholder="Quick lunch"></label>
     <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">Create folder…</option></select></label>
     ${draft.items.length ? `<p class="live" style="padding-top:20px"><b>${show(sum.kcal)}</b>calories</p><dl class="mini" style="padding:0">${macroCells(sum)}</dl>` : ""}
     <h3 class="lab">Foods</h3>${draft.items.length ? "" : `<p style="padding-bottom:12px">Add everything that goes into this meal.</p>`}
-    <ul class="inmeal">${draft.items.map((e, i) => `<li>${draft.items.length > 1 && !picked ? `<button class="grip" data-i="${i}" id="m-grip-${i}" aria-label="Move ${esc(e.name)}: drag it, or use the arrow keys">${ICON.grip}</button>` : ""}<button class="row" ${picked ? `data-do="pickItem" aria-pressed="${picked.has(e)}"` : 'data-do="item"'} data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
+    <ul class="inmeal">${draft.items.map((e, i) => `<li>${draft.items.length > 1 && !picked ? gripHtml(`m-grip-${i}`, esc(e.name), `data-i="${i}"`) : ""}<button class="row" ${picked ? `data-do="pickItem" aria-pressed="${picked.has(e)}"` : 'data-do="item"'} data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
     <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${!draft.items.length && S.day?.entries.length ? `<button class="sec" data-do="fromDiary" id="m-diary">Choose from your diary</button>` : ""}${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
     <p class="err" id="m-err" role="alert" hidden></p>`, mealFoot(flow), origin);
+  draft.seen = [...draft.items];
+  $("sh-b").scrollTop = seen && last && !seen.includes(last) ? 1e6 : draft.at || 0; // what you just added is at the end. Otherwise you're back where you were
 }
 // Puts one food in another place in the meal
 function moveFood(i, to) {
@@ -746,7 +800,7 @@ function moveFood(i, to) {
   to = Math.max(0, Math.min(items.length - 1, to));
   if (to === i) return;
   items.splice(to, 0, ...items.splice(i, 1));
-  redrawMeal();
+  openMeal();
   $(`m-grip-${to}`).focus({ preventScroll: true });
 }
 // Everything about a meal that can be changed, as one text, to tell whether anything was
@@ -768,7 +822,7 @@ const namesFor = (kind, saved) => { const list = ownNames(saved, LISTS[kind].fir
 function openNames(kind, names, back = null) {
   screen({ names, kind });
   const live = names.filter((s) => !s.gone), { title, hint, add, note } = LISTS[kind];
-  sheet(title, `<ul class="names">${live.map((s) => { const i = names.indexOf(s), name = esc(s.name || "this one"); return `<li>${live.length > 1 ? `<button class="grip" data-i="${i}" id="e-grip-${i}" aria-label="Move ${name}: drag it, or use the arrow keys">${ICON.grip}</button>` : "<span></span>"}<input class="box" data-name-at="${i}" id="e-name-${i}" value="${esc(s.name)}" maxlength="30" autocomplete="off" aria-label="Name" placeholder="${hint}">
+  sheet(title, `<ul class="names">${live.map((s) => { const i = names.indexOf(s), name = esc(s.name || "this one"); return `<li>${live.length > 1 ? gripHtml(`e-grip-${i}`, name, `data-i="${i}"`) : "<span></span>"}<input class="box" data-name-at="${i}" id="e-name-${i}" value="${esc(s.name)}" maxlength="30" autocomplete="off" aria-label="Name" placeholder="${hint}">
       ${live.length > 1 ? `<button data-do="nameDrop" data-i="${i}" aria-label="Remove ${name}">${ICON.cross}</button>` : ""}</li>`; }).join("")}</ul>
     <button class="sec" data-do="addName" id="s-add" style="margin-top:10px">${ICON.plus}${add}</button>
     <p style="padding-top:14px"><small>${note}</small></p>
@@ -787,15 +841,24 @@ function moveName(i, to) {
   $("sh-b").scrollTop = top;
   $(`e-grip-${spots[to]}`).focus({ preventScroll: true });
 }
-const moveRow = (grip, to) => (grip.closest(".inmeal") ? moveFood : moveName)(Number(grip.dataset.i), to);
-/* Dragging by the dots, for names and for the foods in a meal. The row follows the finger and the others make room. Letting go puts it there.
+// Puts a folder or a meal in another place among the ones beside it
+function moveSaved(id, to) {
+  const here = folderOf({ folder: S.folder }, "folder"), ids = (folderById(id) ? foldersIn : mealsIn)(here).map((o) => o.id), at = ids.indexOf(id);
+  to = Math.max(0, Math.min(ids.length - 1, to));
+  if (at < 0 || to === at) return;
+  ids.splice(to, 0, ...ids.splice(at, 1));
+  putOrder([...S.order.filter((x) => !ids.includes(x)), ...ids]);
+  $(`l-grip-${id}`)?.focus({ preventScroll: true });
+}
+const moveRow = (grip, to) => (grip.dataset.saved ? moveSaved(grip.dataset.saved, to) : (grip.closest(".inmeal") ? moveFood : moveName)(Number(grip.dataset.i), to));
+/* Dragging by the dots, for names, for the foods in a meal, and for folders and meals in the Foods tab. The row follows the finger and the others make room. Letting go puts it there.
    A long name makes a taller row, so each one makes room once the dragged row has covered half of it */
 function dragRow(grip, e) {
-  const li = grip.closest("li"), rows = [...li.parentNode.children], from = rows.indexOf(li), view = $("sh-b"), scrolled = view.scrollTop, start = e.clientY;
+  const li = grip.closest("li"), rows = [...li.parentNode.children], from = rows.indexOf(li), inSheet = grip.closest("#sh-b"), view = inSheet || document.scrollingElement, scrolled = view.scrollTop, start = e.clientY;
   const places = rows.map((row) => row.getBoundingClientRect()), mine = places[from], middle = ({ top, bottom }) => (top + bottom) / 2;
   let y = start, to = from, frame;
   const follow = () => {
-    const { top, bottom } = view.getBoundingClientRect();
+    const { top, bottom } = inSheet ? view.getBoundingClientRect() : { top: 0, bottom: $("tabs").getBoundingClientRect().top };
     if (y < top + 40) view.scrollTop -= 6; else if (y > bottom - 40) view.scrollTop += 6; // a long list moves along
     const by = Math.max(places[0].top - mine.top, Math.min(places.at(-1).bottom - mine.bottom, y - start + view.scrollTop - scrolled));
     to = from + places.filter((p, n) => n > from && mine.bottom + by > middle(p)).length - places.filter((p, n) => n < from && mine.top + by < middle(p)).length;
@@ -931,7 +994,7 @@ const triedPage = () => `<div style="padding-top:16px"><div class="find">${ICON.
 function triedHtml(typed) {
   const q = typed.trim(), list = searchTried(S.tried, q, S.reasons);
   const row = (t) => `<li><button class="row" data-do="editTried" data-id="${esc(t.id)}" id="tr-${esc(t.id)}"><span>${esc(t.name)}<small>${esc([t.brand, t.shop].filter(Boolean).join(" · "))}</small><small class="${t.again}">${esc([againText(t), whyText(t, S.reasons)].filter(Boolean).join(" · "))}</small>${t.note ? `<small>${esc(t.note)}</small>` : ""}</span>${ICON.right}</button></li>`;
-  if (!q) return list.length ? `<h3 class="lab">${orderHtml("tr")}</h3><ul>${(S.aToZ ? [...list].sort(byName) : list).map(row).join("")}</ul>` : `<p class="note">Note a product that didn't suit you, such as “makes me bloated”. Next time you're in the shop, search${ON_PHONE ? " or scan" : ""} it here first.</p>`;
+  if (!q) return list.length ? `<h3 class="lab">${sortHtml("tr", S.sortTried)}</h3><ul>${(S.sortTried === "name" ? [...list].sort(byName) : list).map(row).join("")}</ul>` : `<p class="note">Note a product that didn't suit you, such as “makes me bloated”. Next time you're in the shop, search${ON_PHONE ? " or scan" : ""} it here first.</p>`;
   // one of your foods can be noted without typing it again
   const foods = search(S.foods || [], q).filter((f) => !triedOf(S.tried, f)).slice(0, 10);
   return `<p class="miss">Not here yet? <button class="txt" data-do="newTried" id="tr-new">Add “${esc(q)}”</button></p>${list.length ? `<ul>${list.map(row).join("")}</ul>` : `<p class="note">You have no note about “${esc(q)}”.</p>`}
@@ -946,7 +1009,7 @@ function openTried(t, back = null) {
   screen({ tried: t });
   const text = (key, label, value, more = "") => `<label class="f">${label}<input id="y-${key}" value="${esc(value)}" autocomplete="off" ${more}></label>`;
   sheet(t.id ? "Your note" : "A product you tried", `${text("name", "Product and flavour", t.name, 'placeholder="Protein bar, Vanilla"')}<ul id="y-found"></ul>${text("brand", "Brand, if any", t.brand)}
-    <div class="seg" style="--n:3" role="radiogroup" aria-label="Buy it again?">${AGAIN.map(([k, words]) => `<label><input type="radio" name="again" value="${k}"${k === (t.again || "no") ? " checked" : ""}>${words}</label>`).join("")}</div>
+    <div class="seg" style="--n:3" role="radiogroup" aria-label="Buy it again?">${AGAIN.map(([k, words]) => `<label><input type="radio" name="again" value="${k}"${k === t.again ? " checked" : ""}>${words}</label>`).join("")}</div>
     <h3 class="lab">Why? Tick any</h3><div class="seg any" role="group" aria-label="Why">${S.reasons.map(({ id, name, gone }) => { const on = (t.why || "").split(" ").includes(id); return gone && !on ? "" : `<label><input type="checkbox" name="why" value="${esc(id)}"${on ? " checked" : ""}>${esc(name)}</label>`; }).join("")}</div>
     <p class="miss"><button class="txt" data-do="editReasons" id="y-reasons">Add or rename reasons</button></p>
     <label class="f">Note<textarea id="y-note" rows="2">${esc(t.note)}</textarea></label>${text("shop", "Bought at, if you like", t.shop)}${text("barcode", "Barcode, if you like", t.barcode, 'inputmode="numeric"')}
@@ -955,7 +1018,7 @@ function openTried(t, back = null) {
 function readTried() {
   const text = (key) => $("y-" + key).value.trim();
   return { ...pick({ ...flow.tried, name: text("name"), brand: text("brand"), shop: text("shop"), barcode: text("barcode").replace(/\D/g, ""), note: text("note"), why: [...document.querySelectorAll("[name=why]:checked")].map((x) => x.value).join(" ") },
-    ["id", "name", "brand", "shop", "barcode", "food", "why", "note"]), again: document.querySelector("[name=again]:checked").value };
+    ["id", "name", "brand", "shop", "barcode", "food", "why", "note"]), again: document.querySelector("[name=again]:checked")?.value };
 }
 // While you type the name of a new one, your own foods are offered, so the brand and shop fill themselves in
 function offerFoods() {
@@ -1187,8 +1250,12 @@ const act = {
   },
   day(el) { S.picked = null; showDay(shiftDay(S.date, Number(el.dataset.by))); },
   back() { const back = goBack; back?.(); },
-  close: closeSheet,
-  order() { S.aToZ = !S.aToZ; limit = 60; draw(); },
+  close: () => leave(),
+  order(el) {
+    if (el.id === "tr-order") S.sortTried = S.sortTried === "new" ? "name" : "new"; else S.sort = { used: "new", new: "name", name: "used" }[S.sort];
+    limit = 60;
+    draw();
+  },
   showMore() { limit += 100; draw(); },
   unfold(el) { const { id } = el.dataset; if (S.lit !== id) S.lit = id; else if (!S.opened.delete(id)) S.opened.add(id); draw(); },
 
@@ -1341,7 +1408,7 @@ const act = {
   },
   useSpoon() { $("f-spoon").value = flow.size.found.grams; spoonBoxes("spoon"); },
   askDeleteFood() {
-    const { id, again } = flow, now = { ...pick(flow.base, ["basic"]), ...readForm() }; // No goes back to what you had typed
+    const { id, again } = flow, now = formNow(); // No goes back to what you had typed
     askDelete(S.foods.find((f) => f.id === id).name, "deleteFood", () => again(now), { id });
   },
   deleteFood() {
@@ -1352,7 +1419,7 @@ const act = {
   },
 
   // sharing
-  shareFood() { const now = { ...pick(flow.base, ["basic"]), ...readForm() }, { again } = flow; if (!now.name || now.kcal == null) return fail("f-err", "Give it a name and its calories first."); openShare(now.name, [{ food: now, amount: 1, unit: "serving" }], "", () => again(now)); },
+  shareFood() { const now = formNow(), { again } = flow; if (!now.name || now.kcal == null) return fail("f-err", "Give it a name and its calories first."); openShare(now.name, [{ food: now, amount: 1, unit: "serving" }], "", () => again(now)); },
   shareMeal() { const { draft } = flow, name = draft.name.trim(); if (!name) return fail("m-err", "Give the meal a name."), $("m-name").focus(); openShare(name, draft.items.map((e) => ({ food: { ...pick(findFood(e.food) || {}, ["shop", "barcode"]), ...pick(e, VALUES) }, amount: e.amount, unit: e.unit })), name, openMeal); },
   async sendShare() { try { await navigator.share({ text: flow.share.text }); } catch (e) { if (e?.name !== "AbortError") toast("That didn't send. Copy it instead."); } },
   async copyShare(el) {
@@ -1394,14 +1461,15 @@ const act = {
     paint($("y-found"), "");
   },
   editTried(el) { openTried(S.tried.find((t) => t.id === el.dataset.id)); },
-  noteFood(el) { // from a search in Tried, or from the amount screen, which it goes back to
+  noteFood(el) { // from a search in Tried, or from a food's details in Foods, which it goes back to as you left them. Never from where you log
     if (el.dataset.id) return noteAbout(findFood(el.dataset.id));
-    const { food, foodId, reopen } = flow;
-    noteAbout({ ...findFood(foodId), ...pick(food, ["name", "brand"]), id: foodId }, reopen);
+    const { base, id = base.id, again } = flow, now = formNow();
+    noteAbout(findFood(id), () => again(now));
   },
   async saveTried() {
     const { tried: was } = flow, back = goBack === openScan ? null : goBack, t = { ...readTried(), id: was.id || newId(), at: new Date().toISOString() };
     if (!t.name) return fail("y-err", "Give the product a name."), $("y-name").focus();
+    if (!t.again) return fail("y-err", "Would you buy it again? Choose one."); // nothing is chosen for you, so a tap by mistake never says "Don't buy again"
     if (!was.id && triedOf(S.tried, { ...t, id: t.food })) return fail("y-err", "You already have a note about this one. Search for it in Tried to change it.");
     if (!(await changeTried((list) => [...list.filter((x) => x.id !== t.id), changed("tried", t)]))) return;
     S.tried = [...S.tried.filter((x) => x.id !== t.id), t]; // so the screen behind shows it straight away
@@ -1470,6 +1538,25 @@ const act = {
     draw();
   },
   unpick() { S.picked = null; draw(); },
+  // folders and meals in the Foods tab
+  pickSaved(el) { const { id } = el.dataset; if (!S.picked.delete(id)) S.picked.add(id); if (!S.picked.size) S.picked = null; draw(); },
+  // folders go straight away, with Undo, because their meals stay. As soon as there's a meal, it asks first, like everywhere
+  async dropSaved() {
+    const folders = S.folders.filter((f) => S.picked.has(f.id)), meals = S.mealsKept.filter((m) => S.picked.has(m.id));
+    if (meals.length) return askDelete(named(folders, meals), "deleteSaved", closeSheet, { folders, meals }, mealsInside(folders) ? ` The meals inside the ${folders.length === 1 ? "folder stay" : "folders stay"}.` : "");
+    S.picked = null;
+    draw();
+    const more = theirMeals(folders), undo = folders.length && (await takeFolders(folders));
+    if (undo) toast(`${named(folders, [])} removed${more}`, "Undo", undo);
+  },
+  async deleteSaved() {
+    const { folders, meals } = flow;
+    S.picked = null;
+    closeSheet();
+    if (!(await save(async () => { for (const m of meals) await discard("meals", { ...mealDoc(m), id: m.id }); }))) return;
+    const undo = folders.length ? await takeFolders(folders) : null;
+    toast(`${named(undo ? folders : [], meals)} deleted`, "Undo", async () => { await save(async () => { for (const m of meals) await S.store.put("meals", m.id, mealDoc(m)); }); undo?.(); });
+  },
   dropPicked() {
     const list = S.day.entries.filter((e) => S.picked.has(e.id));
     S.picked = null;
@@ -1489,22 +1576,26 @@ const act = {
     const { draft } = flow, { items } = draft, added = [...flow.picked].map(findFood).filter(Boolean).map((food) => { const { amount, unit } = startOf(food); return itemOf(food, amount, unit); });
     items.push(...added);
     openMeal();
-    toast(`${added.length === 1 ? added[0].name : plural(added.length, "food")} added to ${thisMeal()}`, "Undo", () => { items.splice(0, items.length, ...items.filter((e) => !added.includes(e))); if (flow?.draft === draft && $("m-name")) redrawMeal(); });
+    toast(`${added.length === 1 ? added[0].name : plural(added.length, "food")} added to ${thisMeal()}`, "Undo", () => { items.splice(0, items.length, ...items.filter((e) => !added.includes(e))); if (flow?.draft === draft && $("m-name")) openMeal(); });
   },
   pickItem(el) {
     const { picked, draft } = flow, e = draft.items[el.dataset.i];
     if (!picked.delete(e)) picked.add(e);
-    if (!picked.size) return redrawMeal(); // nothing ticked any more: done choosing
+    if (!picked.size) return openMeal(); // nothing ticked any more: done choosing
     el.setAttribute("aria-pressed", picked.has(e));
     paint($("sh-f"), mealFoot(flow));
   },
-  unpickItems() { redrawMeal(); },
+  unpickItems() { openMeal(); },
   dropItems() { dropItems(flow.picked); },
   async saveMeal() {
     const { draft, origin, slot, chosen } = flow, name = draft.name.trim(), id = draft.id || newId(), mine = flow;
     if (!name) return fail("m-err", "Give the meal a name."), $("m-name").focus();
     if (!draft.items.length) return fail("m-err", "Add at least one food.");
+    const moved = draft.id && folderOf(S.meals.find((m) => m.id === id) || {}, "folder") !== folderOf(draft, "folder"); // asked before it's saved
+    const had = new Set(S.meals.find((m) => m.id === id)?.items.map((i) => i.food)), put = new Set(draft.items.map((i) => i.food).filter((food) => food && !had.has(food)));
     if (!(await save(() => S.store.put("meals", id, changed("meals", { ...mealDoc({ ...draft, name, used: draft.used || Date.now() }), id })))) || flow !== mine) return;
+    if (moved) leavePlace([id]);
+    save(() => S.store.putMany("foods", S.foods.filter((f) => put.has(f.id)).map((f) => ({ ...foodDoc({ ...f, used: Date.now() }), id: f.id })))); // putting a food in a meal is using it
     openFolder(draft.folder); // so the meal is in sight the next time you log food
     S.kind = "meal";
     if (origin === "diary") { flow = { from: "diary", slot, chosen }; openList(); } else { flow.kept = true; closeSheet(); shownTab = ""; draw(); }
@@ -1520,7 +1611,7 @@ const act = {
   },
 
   // folders
-  folder(el) { openFolder(el.dataset.id); limit = 60; draw(); if ($("sheet").open) $("sh-b").scrollTop = 0; },
+  folder(el) { S.picked = null; openFolder(el.dataset.id); limit = 60; draw(); if ($("sheet").open) $("sh-b").scrollTop = 0; },
   newFolder() { const back = toList(); openFolderForm({ name: "", parent: folderOf({ folder: S.folder }, "folder") }, (id) => { openFolder(id); if (back) back(); else closeSheet(); }, back); },
   editFolder() { const back = toList(); openFolderForm(folderById(S.folder), () => { if (back) back(); else closeSheet(); }, back); },
   async saveFolder() {
@@ -1528,22 +1619,17 @@ const act = {
     if (!name) return fail("d-err", "Give the folder a name."), $("d-name").focus();
     if (S.folders.some((f) => f.id !== id && folderOf(f, "parent") === parent && fold(f.name) === fold(name))) return fail("d-err", "There's already a folder with that name here.");
     if (await save(() => S.store.put("folders", id, changed("folders", pick({ id, name, parent }, ["id", "name", "parent"]))))) {
+      if (folder.id && folderOf(folder, "parent") !== parent) leavePlace([id]);
       if (!folderById(id)) S.folders = [...S.folders, { id, name, parent }]; // it may not have come back from the database yet
       if (flow === mine) saved(id);
     }
   },
   async removeFolder() {
-    const { folder, saved } = flow, up = folderOf(folder, "parent"), mine = flow;
-    // what was inside moves up one level first, so nothing is lost if this stops half way
-    const ok = await save(async () => {
-      for (const f of S.folders.filter((x) => x.parent === folder.id)) await S.store.put("folders", f.id, changed("folders", pick({ id: f.id, name: f.name, parent: up }, ["id", "name", "parent"])));
-      for (const m of S.meals.filter((x) => x.folder === folder.id)) await S.store.put("meals", m.id, changed("meals", { ...mealDoc({ ...m, folder: up }), id: m.id }));
-      await discard("folders", { id: folder.id, name: folder.name });
-    });
-    if (!ok || flow !== mine) return;
+    const { folder, saved } = flow, up = folderOf(folder, "parent"), mine = flow, more = theirMeals([folder]), undo = await takeFolders([folder]);
+    if (!undo || flow !== mine) return;
     openFolder(up);
     saved(up);
-    toast(`${folder.name} removed. Its meals are still here.`);
+    toast(`${folder.name} removed${more}`, "Undo", undo);
   },
 
   // connecting an AI, and letting it go again
@@ -1640,14 +1726,20 @@ async function download(filename, rows) {
 }
 
 /* ---------- Events ---------- */
+// The dark part beside a sheet. A tap there has to start there too: selecting text and letting go outside isn't one
+const beside = ({ target, clientX: x, clientY: y }) => { const { left, right, top, bottom } = $("sheet").getBoundingClientRect(); return target === $("sheet") && (x < left || x > right || y < top || y > bottom); };
+let pressedBeside = false;
+document.addEventListener("pointerdown", (e) => { pressedBeside = beside(e); });
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-do]"), low = el?.closest("#sh-f, #picks"), row = e.target.closest("#diary .row"); // asked first: the button may be gone afterwards
   if (el) act[el.dataset.do](el);
+  if (pressedBeside && beside(e) && insideMeal() && ($("add-q") || $("amt"))) openMeal(); // not from a form: what you typed there would be lost
   if (S.lit && !row) { S.lit = ""; draw(); } // a tap anywhere else takes the highlight away
   if (low && e.detail) notATap(500, e); // another button comes where this one was, so tapping twice by accident does nothing. detail is 0 for the Enter key
 });
 document.addEventListener("input", ({ target: t }) => {
   if (/^(add|lib)-q$/.test(t.id) && readCode(t.value) && S.foods) { const { value } = t; t.value = ""; if (openShared(value, toList())) return; } // a code pasted into a search
+  if (t.id === "lib-q") S.picked = null;
   if (/^(add|lib|tr)-q$/.test(t.id)) { limit = 60; draw(); }
   if (t.id === "amt") live();
   if (t.id === "f-serving" || t.id === "f-grams") { matchSize(t.id.slice(2)); startBox(); spoonBoxes(); }
@@ -1674,7 +1766,7 @@ document.addEventListener("change", ({ target: t }) => {
   if (t.id === "g-swipe") { S.swipe = t.value; saveView(); return; }
   if (t.id === "to") flow.slot = t.value;
   if (t.id === "a-slot" && $("a-go").dataset.follows) $("a-go").textContent = `Log to ${slotName(t.value)}`;
-  if (t.name === "add-kind" || t.name === "lib-kind") { S.kind = t.value; limit = 60; draw(); }
+  if (t.name === "add-kind" || t.name === "lib-kind") { S.picked = null; S.kind = t.value; limit = 60; draw(); }
   if (t.name === "unit") {
     const n = amountNow(), { food } = flow, was = flow.unit;
     // to grams or back keeps the same quantity; picking a spoon starts at 1
@@ -1688,6 +1780,7 @@ document.addEventListener("change", ({ target: t }) => {
   if (t.id === "shoot" || t.id === "choose") readPhotos([...t.files]);
   if (t.id === "b-file" && t.files[0]) t.files[0].text().then((text) => $("b-err") && openBackupText(text));
   if (t.name === "which") openConnect(t.value);
+  if (t.name === "again") $("y-err").hidden = true; // it may have asked for this choice
   if (t.closest(".tick")) { flow.review.found[Number(t.dataset.i)].on = t.checked; countReview(); }
   if (t.id === "together") { flow.review.together = t.checked; $("r-wrap").hidden = !t.checked; if (t.checked) $("r-name").focus(); }
   if (t.id === "m-folder") {
@@ -1702,24 +1795,26 @@ function notATap(wait = 60, at = null) {
   addEventListener("click", (c) => { if (at && Math.hypot(c.clientX - at.clientX, c.clientY - at.clientY) > 40) return; c.stopPropagation(); c.preventDefault(); }, { capture: true, signal: tap.signal });
   setTimeout(() => tap.abort(), wait);
 }
-// Keeping a finger on a food starts choosing foods, with that one ticked: in the diary to save as a meal or remove, in a meal to remove, in the list to add to a meal
+// Keeping a finger on a food starts choosing foods, with that one ticked: in the diary to save as a meal or remove, in a meal to remove, in the list to add to a meal.
+// On a folder or a meal in the Foods tab, it starts choosing those, to remove
 function holdToPick(row, e) {
   const stop = new AbortController(), on = (name, run) => document.addEventListener(name, run, { signal: stop.signal }), { id } = row.dataset;
   const timer = setTimeout(() => {
     stop.abort();
     document.addEventListener("pointerup", () => notATap(), { once: true });
     navigator.vibrate?.(15);
-    if (row.dataset.do === "item") return redrawMeal(new Set([flow.draft.items[row.dataset.i]]));
+    if (row.dataset.do === "item") return openMeal(new Set([flow.draft.items[row.dataset.i]]));
     if (row.closest("#add-found")) return pickFoods(new Set([id]));
     S.picked = new Set();
+    if (row.closest(".sorts")) return act.pickSaved(row);
     act.pick(row); // a food inside an open meal is ticked on its own, and the meal's name ticks them all
   }, 450);
   const end = () => { clearTimeout(timer); stop.abort(); };
   on("pointermove", (m) => { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 8) end(); });
   on("pointerup", end); on("pointercancel", end);
 }
-// The foods that can be held: in the diary, in a meal, and in the list while adding to a meal
-const holdable = (el) => el.closest(`#diary .row, .inmeal .row${flow?.from === "meal" ? ", #add-found .row" : ""}`);
+// What can be held: foods in the diary, in a meal, and in the list while adding to a meal, and your folders and meals in the Foods tab
+const holdable = (el) => el.closest(`#diary .row, .inmeal .row, .sorts .row${flow?.from === "meal" ? ", #add-found .row" : ""}`);
 document.addEventListener("contextmenu", (e) => { if (holdable(e.target)) e.preventDefault(); }); // a long press there has its own job
 /* Swiping something sideways off the screen. ways: "left", "right" or "both". gone() runs once it's off. Up and down still scrolls */
 function swipeOff(el, e, ways, gone) {
@@ -1754,7 +1849,7 @@ document.addEventListener("pointerdown", (e) => {
   const note = e.target.closest("#toast"), row = !S.picked && !flow?.picked && holdable(e.target);
   if (note) return swipeOff(note, e, "both", () => { note.hidden = true; });
   if (row) holdToPick(row, e);
-  if (row && S.swipe !== "off" && !row.closest("#add-found")) swipeOff(row, e, S.swipe, () => { const { id } = row.dataset; if (row.dataset.do === "item") return flow?.draft && dropItems(new Set([flow.draft.items[row.dataset.i]])); if (row.dataset.do === "unfold") return act.dropGroup(row); const one = S.day.entries.find((x) => x.id === id); if (one) dropEntries(S.date, [one], one.name); });
+  if (row && S.swipe !== "off" && !row.closest("#add-found, .sorts")) swipeOff(row, e, S.swipe, () => { const { id } = row.dataset; if (row.dataset.do === "item") return flow?.draft && dropItems(new Set([flow.draft.items[row.dataset.i]])); if (row.dataset.do === "unfold") return act.dropGroup(row); const one = S.day.entries.find((x) => x.id === id); if (one) dropEntries(S.date, [one], one.name); });
 });
 document.addEventListener("pointerdown", (e) => { const grip = e.isPrimary && !e.button && e.target.closest(".grip"); if (grip) dragRow(grip, e); });
 document.addEventListener("keydown", (e) => {
@@ -1771,8 +1866,9 @@ document.addEventListener("keydown", (e) => {
   else if (e.target.closest("dialog")) $("sh-f").querySelector(".pri")?.click();
   else e.target.blur(); // the targets in Settings save when you leave the box
 });
-// Escape, or the phone's back gesture
-$("sheet").addEventListener("close", () => { if (flow && !$("sheet").open) tidyUp(); });
+// Escape, or the phone's back gesture. The browser may close the sheet without asking first, and then the meal opens again
+$("sheet").addEventListener("cancel", (e) => { if (e.target === $("sheet") && insideMeal()) { e.preventDefault(); openMeal(); } });
+$("sheet").addEventListener("close", () => { if (flow && !$("sheet").open) { if (insideMeal()) openMeal(); else tidyUp(); } });
 
 /* ---------- Starting up ---------- */
 let stopDay = null, lateTimer;
@@ -1868,6 +1964,7 @@ async function begin(before) {
   addEventListener("hashchange", () => { if (S.foods) openLink(); });
   S.store.watchList("folders", (list) => { S.folders = withMine("folders", list); pickKind(); draw(); }, lost);
   S.store.watchList("meals", (list) => { S.mealsKept = withMine("meals", list); freshMeals(); pickKind(); draw(); }, lost);
+  S.store.watchOne("order", (order) => { if (!ordering) { S.order = ownOrder(order); draw(); } }, lost);
   S.store.watchOne("slots", (slots) => { S.slots = namesFor("slots", slots); draw(); }, lost);
   S.store.watchOne("reasons", (reasons) => { S.reasons = namesFor("reasons", reasons); draw(); }, lost);
   S.store.watchOne("tried", (tried) => { S.tried = withMine("tried", tried.list || []); draw(); }, lost);
