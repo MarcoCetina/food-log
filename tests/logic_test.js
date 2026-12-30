@@ -67,6 +67,17 @@ eq("2 bananas", Math.round(total([{ ...banana, amount: 2, unit: "serving" }]).kc
 eq("50 g of banana", Math.round(total([{ ...banana, amount: 50, unit: "g" }]).kcal), 49);
 eq("missing values count as zero", total([{ kcal: 100, protein: null, amount: 1, unit: "serving" }]).protein, 0);
 eq("show", [show(1234.4), show(3.44), show(0.25), show(null)], ["1,234.4", "3.4", "0.3", "–"]);
+eq("a half goes up, whatever the computer makes of it", [3 * 0.15, 0.6 * (2.5 / 30), 21 * (2.5 / 50), -0.01].map(show), ["0.5", "0.1", "1.1", "0"]);
+{ // Every food in the app, counted and weighed, against sums worked out separately with whole numbers only (BigInt), which can't have that noise
+  const { unitSize, inWhole, foods } = vm.runInContext("({ unitSize, inWhole: whole, foods: [...MINE.foods, ...BASICS.map(basicFood)] })", ctx), nutrients = vm.runInContext("NUTRIENTS", ctx), wrong = [];
+  const exact = (n) => { const [a, b = ""] = String(n).split("."); return [BigInt(a + b), 10n ** BigInt(b.length)]; }, times = (...parts) => parts.reduce(([a, b], [c, d]) => [a * c, b * d], [1n, 1n]);
+  const { format } = new Intl.NumberFormat("en-NZ"), text = ([a, b], per) => format(Number((2n * a * per + b) / (2n * b)) / Number(per)); // per 10: one decimal, per 1: none
+  for (const f of foods) for (const unit of ["serving", ...(f.grams ? ["g"] : []), ...(unitSize(f, "tbsp") ? ["tbsp", "tsp"] : [])]) for (const amount of [0.33, 1, 2.5, 7.5, 37, 120]) {
+    const sum = total([{ ...f, amount, unit }]), [g, per] = exact(f.grams || 1), size = unit === "serving" ? [1n, 1n] : times(unit === "g" ? [1n, 1n] : exact(unitSize(f, "tbsp")), [1n, unit === "tsp" ? 3n : 1n], [per, g]);
+    for (const k of nutrients) { const want = times(exact(f[k] || 0), exact(amount), size); if (show(sum[k]) !== text(want, 10n) || inWhole(sum[k]) !== text(want, 1n)) wrong.push(`${amount} ${unit} of ${f.name}, ${k}: ${show(sum[k])} instead of ${text(want, 10n)}`); }
+  }
+  eq("every food, in every amount and unit, comes to what separate sums say", wrong.slice(0, 10), []);
+}
 
 // exact: the amount never changes what a food is worth, however it was saved or counted
 const cooked = (grams) => parseFoods(JSON.stringify({ name: "Kumara", serving: `${grams} g`, grams, kcal: 0.81 * grams, protein: 0.013 * grams, carbs: 0.203 * grams, fat: 0.002 * grams }))[0];

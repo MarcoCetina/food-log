@@ -62,7 +62,8 @@ function num(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-const round = (n, places) => Math.round(n * 10 ** places) / 10 ** places;
+// The one way of rounding, for the whole app: a half goes up. The computer can hold 0.45 as 0.44999999999999996, which would go down, so that noise goes first
+const round = (n, places = 0) => Math.round(Number((n * 10 ** places).toPrecision(12))) / 10 ** places;
 // Saved values are exact: 0.013 g in a 1 g serving is 3.9 g in 300 g, so it can't become 0.01. This only drops the noise computers
 // add after the 7th digit (80.85000000000001). Rounding for the eye happens in one place: show().
 const precise = (n) => (n ? Number(n.toPrecision(7)) : n);
@@ -378,9 +379,9 @@ function total(entries) {
 }
 
 // The only rounding there is, for the eye: 1234.44 -> "1,234.4", 41 -> "41". One decimal everywhere, so foods visibly add up to their meal and day
-const show = (n) => (n == null ? "–" : (Math.abs(n) < 0.05 ? 0 : n).toLocaleString("en-NZ", { maximumFractionDigits: 1 }));
-const whole = (n) => show(n == null ? n : Math.round(n)); // for the totals of a day and of a category. A food or a meal keeps its decimal
-const showAmount = (n) => n.toLocaleString("en-NZ", { maximumFractionDigits: 2 });
+const show = (n) => (n == null ? "–" : (round(n, 1) + 0).toLocaleString("en-NZ", { maximumFractionDigits: 1 })); // + 0, or a tiny bit less than nothing says "-0"
+const whole = (n) => show(n == null ? n : round(n)); // for the totals of a day and of a category. A food or a meal keeps its decimal
+const showAmount = (n) => round(n, 2).toLocaleString("en-NZ", { maximumFractionDigits: 2 });
 
 // One serving in words: "1 scoop (30 g)"
 const servingText = (f) => spellSpoons(f.serving) + (f.grams && gramsIn(f.serving) == null ? ` (${showAmount(f.grams)} ${weightUnit(f)})` : "");

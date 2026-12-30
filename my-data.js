@@ -67,6 +67,8 @@ const MY_DATA = {
     { id: "doctors-best-l-citrulline-powder", name: "L-Citrulline Powder", brand: "Doctor's Best", serving: "1 scoop", grams: 3, opens: "12 g", kcal: 0, source: "https://doctorsbest.com/products/doctor-s-best-l-citrulline-powder-7-oz-200-g-69214" },
     // its label is for 1 tablespoon (15 ml): 130 calories and 14 g of fat. It opens on a teaspoon, which is exactly a third
     { id: "bulletproof-brain-octane-mct-oil-original", name: "Brain Octane MCT Oil, Original", brand: "Bulletproof", shop: "iHerb", serving: "1 teaspoon", grams: 5, liquid: true, kcal: 130 / 3, protein: 0, carbs: 0, fat: 14 / 3, satfat: 14 / 3, source: "https://nz.iherb.com/pr/bulletproof-brain-octane-mct-oil-original-14-fl-oz-414-ml/116057", at: "2026-12-31" },
+    // the same: 130 calories and 14 g of fat in 1 tablespoon (15 ml), with 7.5 g of C8 and 5 g of C10
+    { id: "california-gold-nutrition-organic-mct-oil", name: "Organic MCT Oil, Unflavoured", brand: "California Gold Nutrition", shop: "iHerb", serving: "1 teaspoon", grams: 5, liquid: true, kcal: 130 / 3, protein: 0, carbs: 0, fat: 14 / 3, satfat: 14 / 3, source: "https://www.iherb.com/pr/california-gold-nutrition-sport-organic-mct-oil-unflavored-12-fl-oz-355-ml/99738", at: "2026-12-31" },
   ],
 
   // Folders for meals: { id, name, parent }. parent is another folder's id, or left out
@@ -103,7 +105,7 @@ const MY_DATA = {
   ],
 
   // Daily targets: { kcal, protein, carbs, fat, fibre, sodium, water, pour }. sodium is in mg. pour is one tap of water, in ml
-  targets: { kcal: 1705, protein: 165, carbs: 115, fat: 65, fibre: 38, sodium: 2300 },
+  targets: { kcal: 1730, protein: 169, carbs: 115, fat: 66, fibre: 38, sodium: 2300 },
 
   // Eating categories and the reasons in Tried, in order: { id, name }. Empty means the usual ones (SLOTS in store.js, REASONS in
   // foods.js). Keep the ids of the usual ones, such as breakfast, so past days stay where they were. One made in the app

@@ -355,7 +355,7 @@ function draw() {
 const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 };
 function suggestion() {
   const typed = MACROS.map(([k, name]) => ({ k, name, g: num($("g-" + k).value) })).filter((m) => m.g != null);
-  return { typed, kcal: Math.round(typed.reduce((sum, m) => sum + m.g * KCAL_PER_G[m.k], 0)) };
+  return { typed, kcal: round(typed.reduce((sum, m) => sum + m.g * KCAL_PER_G[m.k], 0)) };
 }
 function suggest() {
   const { typed, kcal } = suggestion(), now = num($("g-kcal").value);
@@ -376,7 +376,7 @@ const titled = (title, about, job, words) => `<div class="titled"><h1>${title}</
 const dayName = () => ({ [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" })[S.date] || toDate(S.date).toLocaleDateString("en-NZ", { weekday: "long" });
 const eatenNow = () => total(S.day?.entries || []).kcal;
 // Worked out from the whole number that's shown, so what's eaten and what's left always make up the target
-function leftText(unit = " calories") { const left = S.targets.kcal - Math.round(eatenNow()); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
+function leftText(unit = " calories") { const left = S.targets.kcal - round(eatenNow()); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
 function topHtml() {
   if (S.tab === "settings") return "<h1>Settings</h1>";
   if (S.tab === "tried") return titled("Tried", "What you've tried, and whether to buy it again.", "newTried", "Add note");
@@ -394,7 +394,7 @@ function topHtml() {
     <div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? whole(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></button>
       ${want.kcal ? `<p>${leftText("")}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
     ${want.kcal ? bar(eaten / want.kcal) : ""}</div>
-    <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? Math.round(sum[k] || 0) - want[k] : 0; return `<div><dt>${name}</dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
+    <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? round(sum[k] || 0) - want[k] : 0; return `<div><dt>${name}</dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
     <div class="water"><button data-do="water" id="w-set">${ICON.drop}<span><b>${show(water)}</b> <small>${want.water ? `/ ${show(want.water)} ml water` : "ml water"}</small>${want.water ? bar(water / want.water) : ""}</span></button>
       <div class="pour"><button data-do="pour" data-by="-1" id="w-less" aria-label="Take away this much water">${ICON.minus}</button><label><input id="w-by" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="${want.pour || POUR}" value="${esc(S.pour)}" aria-label="How much water one tap adds, in ml">ml</label><button data-do="pour" data-by="1" id="w-more" aria-label="Add this much water">${ICON.plus}</button></div></div>`;
 }
@@ -404,7 +404,7 @@ const MORE = [["fibre", "Fibre", "g"], ["sodium", "Sodium", "mg"], ["sugar", "Su
 function moreHtml(week) {
   const { entries } = S.day, sum = total(entries), want = S.targets;
   const lines = MORE.map(([k, name, unit]) => {
-    const over = k === "sodium" && want[k] ? Math.round(sum[k]) - want[k] : 0; // more fibre than the target isn't something to point out
+    const over = k === "sodium" && want[k] ? round(sum[k]) - want[k] : 0; // more fibre than the target isn't something to point out
     return `<div><dt>${name}</dt><dd>${entries.some((e) => e[k] != null) ? `${whole(sum[k])} ${unit}` : "–"}${want[k] ? ` <small>of ${show(want[k])} ${unit}</small>` : ""}${over > 0 ? `<small>${show(over)} ${unit} over</small>` : ""}</dd></div>`;
   }).join("");
   return `<dl class="extra">${lines}</dl><p><small>Only from foods whose label says it, so the real number can be higher.</small></p>${week ? weekHtml(week) : ""}`;
@@ -1321,7 +1321,7 @@ const act = {
     const ml = num($("w-ml").value) || 0, logged = round(waterIn(S.day?.entries || []), 1);
     if (ml < logged) return fail("w-err", `${show(logged)} ml is in what you logged. Change it there.`);
     closeSheet();
-    changeDay(S.date, (day) => { day.water = Math.max(0, Math.round(ml - waterIn(day.entries))); });
+    changeDay(S.date, (day) => { day.water = Math.max(0, precise(ml - waterIn(day.entries))); });
   },
 
   // finding and adding

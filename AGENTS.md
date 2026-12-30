@@ -36,7 +36,7 @@ with one or two plain sentences about what's different.
    own: search "water". The day shows both together (`waterIn()`), and each is changed where it was added.
 10. **Folders for meals are optional** and can sit inside each other. Logging opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
-12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, for the eye:
+12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, for the eye, and always with `round()`, where a half goes up:
     to one decimal for a food or a meal, and `whole()` to none for the totals of a day or a category, and for the small "**P** 21g **C** 10g **F** 53g"
     under the calories and under a category (`macroShort()`): bold letters, no dots, always in that order. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
 
