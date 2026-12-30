@@ -114,8 +114,9 @@ that folder. This project is public, and so is `my-data.js`: never put the diary
 There is one way of working: change it, look at it, publish it. No dev or preview builds, and no server to start.
 
 - **Try:** `index.html` opens straight from the folder, with no web server. On the owner's computer, open it in their browser
-  after the first change (Windows: `start index.html`); after that they only refresh. It keeps its own diary, apart from the
-  phone's. Run only the logic test while they're still trying things.
+  after the first change (Windows: `start index.html`); after that they only refresh. It keeps its own diary, foods, meals and folders,
+  apart from the phone's, and publishing doesn't send them. Before publishing, ask if anything made there should go too: the owner taps Settings > Save a
+  backup there, and what's new goes into `my-data.js`, never the diary. Run only the logic test while they're still trying things.
 - **Publish:** only when the owner says "publish". Run the logic test, commit, bring in the newest `main` and push to `main`.
   GitHub then runs all five tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
   for that run (`gh run watch`, or the Actions page) before saying it's live. If it fails, the phone keeps the version it

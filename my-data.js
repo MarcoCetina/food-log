@@ -6,7 +6,7 @@
      - what you delete in the app stays deleted
    Never change an id once it's published: it's how the phone recognises a line. Small letters, numbers and dashes.
    IF THE PROJECT IS PUBLIC, SO IS THIS FILE. Put in only what its owner is happy for anyone to read.
-   Its owner said yes on 2026-12-30 to foods, supplements, meals, notes in Tried, targets and categories. Never the diary or weight. */
+   Its owner said yes on 2026-12-30 to foods, supplements, meals, folders, notes in Tried, targets and categories. Never the diary or weight. */
 const MY_DATA = {
   /* One food per line. Numbers are for ONE serving, exactly as on the label, never rounded. Leave out what the label doesn't say.
        needed   id, name, serving, kcal. Each flavour is its own food
@@ -26,7 +26,7 @@ const MY_DATA = {
     { id: "better-keto-store-protein-crisps-cocoa", name: "Protein Crisps, Cocoa", brand: "Better Keto Store", serving: "20 g", grams: 20, kcal: 77, protein: 15.6, carbs: 2.8, fat: 0.8, fibre: 0.7, satfat: 0.5, sodium: 242 },
     { id: "musashi-plant-protein-chocolate", name: "Plant Protein, Chocolate", brand: "Musashi", serving: "32 g", grams: 32, kcal: 126, protein: 22.3, carbs: 2.9, fat: 2.3, fibre: 1.4, sugar: 0.1, sodium: 317, source: "https://www.health2000.co.nz/collections/all/products/plant-protein-chocolate" },
     { id: "gilmours-extra-virgin-olive-oil", name: "Extra Virgin Olive Oil", brand: "Gilmours", serving: "15 ml", grams: 15, liquid: true, kcal: 122, protein: 0, carbs: 0, fat: 13.8, satfat: 1.9 },
-    { id: "red-kumara-nz-steamed", name: "Red Kumara NZ, Steamed", serving: "100 g", grams: 100, opens: "250 g", kcal: 81, protein: 1.3, carbs: 20.3, fat: 0.2, fibre: 2 },
+    { id: "red-kumara-nz-steamed", name: "Red Kumara NZ, Steamed", shop: "Foodie", serving: "100 g", grams: 100, opens: "250 g", kcal: 81, protein: 1.3, carbs: 20.3, fat: 0.2, fibre: 2 },
     { id: "really-good-zero-sugar-buffalo-sauce", name: "Zero Sugar Buffalo Sauce", brand: "Really Good", serving: "15 ml", grams: 15, liquid: true, kcal: 10.6, protein: 0.13, carbs: 0.46, fat: 0.96, fibre: 0.14, sugar: 0.37, satfat: 0.62, sodium: 199, source: "https://ketostore.nz/products/really-good-zero-sugar-buffalo-sauce" },
     { id: "shrimp-cooked", name: "Shrimp, Cooked", serving: "100 g", grams: 100, kcal: 92.5, protein: 18, carbs: 0.5, fat: 2, satfat: 0.5 },
     { id: "musashi-whey-isolate-chocolate", name: "Whey Isolate, Chocolate", brand: "Musashi", serving: "30 g", grams: 30, kcal: 108, protein: 23.5, carbs: 1.6, fat: 0.6, satfat: 0.3, sodium: 78, source: "https://nz.musashi.com/products/whey-protein-isolate" },
@@ -42,7 +42,7 @@ const MY_DATA = {
     { id: "nutricost-dextrose-unflavoured", name: "Dextrose, Unflavoured", brand: "Nutricost", serving: "1 scoop", grams: 20, kcal: 70, protein: 0, carbs: 18, fat: 0, sugar: 18, source: "https://www.vitacost.com/products/nutricost-dextrose-unflavored-2-lb-907-g-145283" },
     { id: "sb-magic-salt-original", name: "Magic Salt, Original", brand: "S&B", serving: "100 g", grams: 100, opens: "0.7 g", kcal: 177, protein: 5.1, carbs: 30.2, fat: 4, sodium: 20984, source: "https://www.sbfoods.co.jp/products/detail/18636.html" },
     { id: "sweetleaf-sweet-drops-chocolate", name: "Sweet Drops, Chocolate", brand: "SweetLeaf", serving: "5 drops", opens: "2 servings", kcal: 0, protein: 0, carbs: 0, fat: 0, source: "https://www.vitacost.com/products/sweetleaf-stevia-sweet-drops-chocolate-2-fl-oz-60-ml-8717" },
-    { id: "coca-cola-zero-sugar-can", name: "Zero Sugar, Can", brand: "Coca-Cola", serving: "1 can", grams: 330, liquid: true, kcal: 0.95, protein: 0.066, carbs: 0.099, fat: 0, sugar: 0, sodium: 13.53, source: "https://www.coca-cola.com/nz/en/brands/coca-cola/products" },
+    { id: "coca-cola-zero-sugar-can", name: "Coke Zero, Can", brand: "Coca-Cola", serving: "1 can", grams: 330, liquid: true, kcal: 0.95, protein: 0.066, carbs: 0.099, fat: 0, sugar: 0, sodium: 13.53, source: "https://www.coca-cola.com/nz/en/brands/coca-cola/products" },
     { id: "forty-thieves-almond-butter-smooth", name: "Almond Butter, Smooth", brand: "Forty Thieves", serving: "100 g", grams: 100, opens: "24 g", kcal: 598, protein: 21, carbs: 10.1, fat: 52.5, fibre: 10.9, sugar: 4.9, satfat: 4.1, sodium: 3, source: "https://www.fortythieves.co.nz/product/almond-butter-smooth-235g/" },
     { id: "dymatize-iso100-gourmet-vanilla", name: "ISO100 Hydrolysed, Gourmet Vanilla", brand: "Dymatize", serving: "1 scoop", grams: 30, kcal: 110, protein: 25, carbs: 2, fat: 1, fibre: 0, sugar: 1, satfat: 0, sodium: 120, source: "https://dymatize.com/products/iso100-gourmet-vanilla" },
     { id: "dymatize-iso100-dunkin-cappuccino", name: "ISO100 Hydrolysed, Dunkin' Cappuccino", brand: "Dymatize", serving: "1 scoop", grams: 31, kcal: 120, protein: 25, carbs: 2, fat: 1, fibre: 0, sugar: 1, satfat: 0, sodium: 120, source: "https://dymatize.com/products/iso100-dunkin-cappuccino" },
@@ -61,12 +61,14 @@ const MY_DATA = {
     { id: "muscletech-peak-atp", name: "Peak ATP", brand: "MuscleTech", serving: "1 capsule", kcal: 0, protein: 0, carbs: 0, fat: 0 },
     { id: "ehplabs-oxygreens-strawberry-margarita", name: "OxyGreens, Strawberry Margarita", brand: "EHPlabs", serving: "1 scoop", grams: 8.2, opens: "5 g", kcal: 25, carbs: 5, fibre: 2, sugar: 1, sodium: 20, source: "https://www.gnc.com/herbs-green-green-blends/559648.html" },
     { id: "gat-nitraflex-pre-workout-grape", name: "Nitraflex Pre-Workout, Grape", brand: "GAT Sport", serving: "1 scoop", grams: 10.3, opens: "0.4 servings", kcal: 5, protein: 0, carbs: 0.9, fat: 0, sodium: 105 },
-    { id: "redmond-re-lyte-lemon-lime", name: "Re-Lyte Hydration, Lemon Lime", brand: "Redmond", serving: "1 scoop", kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 810, source: "https://redmond.life/products/re-lyte-hydration" },
+    { id: "redmond-re-lyte-lemon-lime", name: "Re-Lyte Hydration, Lemon Lime", brand: "Redmond", serving: "1 scoop", opens: "0.25 servings", kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 810, source: "https://redmond.life/products/re-lyte-hydration" },
     { id: "doctors-best-l-citrulline-powder", name: "L-Citrulline Powder", brand: "Doctor's Best", serving: "1 scoop", grams: 3, opens: "12 g", kcal: 0, source: "https://doctorsbest.com/products/doctor-s-best-l-citrulline-powder-7-oz-200-g-69214" },
   ],
 
   // Folders for meals: { id, name, parent }. parent is another folder's id, or left out
-  folders: [],
+  folders: [
+    { id: "moderate-carb-diet", name: "Moderate-Carb Diet" },
+  ],
 
   // Saved meals: { id, name, folder, items: [["a food's id", "120 g"], ["usda-1105314", "1 serving"]] }. Amounts as in opens, or in
   // "tablespoons" and "teaspoons". usda- and a number is an everyday food from basics.js, and ["water", "300 ml"] is plain water
@@ -74,13 +76,13 @@ const MY_DATA = {
     { id: "choco-snack", name: "Choco Snack", items: [["alternative-dairy-co-barista-soy-milk", "112 ml"], ["better-keto-store-protein-crisps-cocoa", "20 g"]] },
     { id: "top-sirloin-olive-oil-magic-salt", name: "Top Sirloin, Olive Oil, Magic Salt", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"]] },
     { id: "pre-workout", name: "Pre Workout", items: [["ehplabs-oxygreens-strawberry-margarita", "5 g"], ["gat-nitraflex-pre-workout-grape", "0.4 servings"], ["muscletech-peak-atp", "1 serving"], ["gat-nitraflex-hydration-blue-raspberry", "1 serving"], ["nutricost-dextrose-unflavoured", "20 g"]] },
-    { id: "breakfast-shake-dymatize", name: "Breakfast Shake, Dymatize", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["strawberries-foodie", "50 g"]] },
+    { id: "breakfast-shake-dymatize", name: "Breakfast Shake", folder: "moderate-carb-diet", items: [["so-good-almond-milk-unsweetened", "112 ml"], ["water", "250 ml"], ["dymatize-iso100-gourmet-chocolate", "1 serving"], ["thorne-creatine", "7.5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-collagenup", "1 serving"], ["strawberries-foodie", "50 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "breakfast-shake-musashi-plant", name: "Breakfast Shake, Musashi Plant", items: [["musashi-plant-protein-chocolate", "32 g"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["strawberries-foodie", "50 g"]] },
     { id: "post-workout-dymatize", name: "Post Workout, Dymatize", items: [["dymatize-iso100-gourmet-chocolate", "1.5 servings"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
     { id: "post-workout-musashi-plant", name: "Post Workout, Musashi Plant", items: [["musashi-plant-protein-chocolate", "48 g"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
     { id: "chocolate-hazelnut-crunch-pot", name: "Chocolate-Hazelnut Crunch Pot", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["alternative-dairy-co-barista-soy-milk", "40 ml"], ["sweetleaf-sweet-drops-chocolate", "2 servings"], ["better-keto-store-protein-crisps-cocoa", "20 g"], ["choc-zero-dark-cocoa-hazelnut-spread", "10 g"]] },
     { id: "ideal-dinner-beef", name: "Ideal Dinner Beef", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["farrahs-low-carb-ultra-keto-wrap", "1 serving"]] },
-    { id: "ideal-lunch", name: "Ideal Lunch", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
+    { id: "ideal-lunch", name: "Ideal Lunch", folder: "moderate-carb-diet", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "ideal-dinner-shrimp", name: "Ideal Dinner Shrimp", items: [["shrimp-cooked", "150 g"], ["olivani-extra-virgin-olive-oil", "7.5 ml"], ["sb-magic-salt-original", "0.7 g"]] },
     { id: "breakfast-protein-shake-v2", name: "Breakfast Protein Shake v2", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["forty-thieves-almond-butter-smooth", "24 g"], ["redmond-re-lyte-lemon-lime", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "macadamia-10", name: "Macadamia 10", items: [["usda-2515378", "18 g"]] },
@@ -96,8 +98,10 @@ const MY_DATA = {
   targets: { kcal: 1705, protein: 165, carbs: 115, fat: 65 },
 
   // Eating categories and the reasons in Tried, in order: { id, name }. Empty means the usual ones (SLOTS in store.js, REASONS in
-  // foods.js). Keep the ids of the usual ones, such as breakfast, so past days stay where they were
+  // foods.js). Keep the ids of the usual ones, such as breakfast, so past days stay where they were. One made in the app
+  // keeps the id the app gave it, for the same reason
   slots: [
+    { id: "ef0dc7e1-5dd9-477b-aac7-f7a386ed8a7e", name: "Hydration" },
     { id: "breakfast", name: "Breakfast" },
     { id: "lunch", name: "Lunch" },
     { id: "snacks", name: "Protein snack" },

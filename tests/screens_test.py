@@ -99,7 +99,7 @@ with browsers() as (chrome, safari):
         ctx.close()
 
     # the meal's own name stays on top while you go through its foods
-    ctx, pg = open_on(chrome, 360, 740); pause = lambda ms=250: pg.wait_for_timeout(ms); long = "Breakfast Shake with Strawberries, Acme Chocolate"
+    ctx, pg = open_on(chrome, 360, 740); pause = lambda ms=250: pg.wait_for_timeout(ms); long = "Morning Smoothie with Strawberries, Acme Chocolate"
     pg.click("#t-foods"); pause(); pg.locator("#view .seg label", has_text="Meals").click(); pg.click("#top-add"); pause(); ok("a meal without a name yet", pg.inner_text("#sh-t") == "Create meal"); pg.fill("#m-name", long); ok("its name shows on top as you type", pg.inner_text("#sh-t") == f"Create {long}")
     pg.click("[data-do=addItem]"); pause()
     for _ in range(9): pg.click("#add-found [data-do=quick] >> nth=0"); pause(40)
