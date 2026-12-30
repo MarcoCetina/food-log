@@ -44,6 +44,10 @@ with one or two plain sentences about what's different.
     in the code, the tests or the guides. Use invented examples (Acme, MegaMart). `tests/template_test.js` makes the blank copy on every
     publish, and names whatever slipped through.
 
+15. **Many at once, and no accidents.** Holding a food chooses several: in the Diary, in a meal, and in the list while adding to a meal. Swiping
+    removes one from the Diary or a meal, with Undo and no question. Deleting a food or a meal from the list asks first (`askDelete()`), with two equal
+    buttons, "No, keep" and "Yes, delete", neither orange. Nothing that deletes sits where another button just was, and a second tap by accident does nothing.
+
 ## How the code works
 
 Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install, so any AI or developer can change it.

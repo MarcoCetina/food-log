@@ -118,15 +118,15 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .cat>ul:not(:empty),.lab+ul:not(:empty){border-top:1px solid var(--hair);padding-top:4px}.cat>ul:not(:empty){padding-bottom:12px}
 .row small{display:block}
 .row b{font-size:var(--strong);font-variant-numeric:tabular-nums}
-/* Choosing foods in the diary for a meal: a tick in front of each, and the bar at the bottom says how many */
-#diary .row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* Choosing foods in the diary or in a meal: a tick in front of each, and the bottom of the screen says how many */
+:is(#diary,.inmeal,#add-found) .row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .picking #tabs .wrap:first-child,#picks:empty{display:none}
 #tabs #picks{grid-template-columns:44px minmax(0,1fr) auto auto;gap:6px;font-weight:700;line-height:1.2}#picks:empty{display:none!important}#picks .pri{white-space:nowrap;padding-inline:12px}#tabs #picks button:not(.pri){place-items:center;align-content:center;color:var(--ink);font-size:var(--text)}#tabs #picks button.bad:not(.pri){color:var(--bad)}#picks .txt{margin:0}#picks i,.seg i{font-style:normal}@media(max-width:350px){#picks i{display:none}}
 .row[aria-pressed]{grid-template-columns:26px minmax(0,1fr) auto}
 .row[aria-pressed]::before{content:"";width:24px;height:24px;border-radius:50%;border:2px solid var(--mute)}
 .row[aria-pressed=true]::before{content:"✓";display:grid;place-items:center;border-color:var(--ink);background:var(--ink);color:var(--bg);font-size:var(--small);font-weight:800;line-height:1}
 /* Swiping a food away shows what will happen under it */
-#diary .row{touch-action:pan-y;transition:transform .16s}#toast{touch-action:pan-y;transition:transform .16s}
+:is(#diary,.inmeal) .row{touch-action:pan-y;transition:transform .16s}#toast{touch-action:pan-y;transition:transform .16s}
 .swiped{position:relative;overflow:clip;background:var(--bad);color:var(--bg)}.swiped .row{position:relative;z-index:1;background:var(--bg);color:var(--ink);box-shadow:none;opacity:1}
 .swiped::after{content:"Remove";position:absolute;inset:0 16px 0 auto;display:grid;place-items:center;font-weight:700}.swiped.right::after{inset:0 auto 0 16px}
 .in{padding-inline-start:18px}
@@ -157,12 +157,12 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 .sh{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;padding:calc(6px + env(safe-area-inset-top,0px)) 4px 6px 16px;border-bottom:1px solid var(--hair)}
 .sh h2{flex:1;font-size:var(--title);font-weight:800;line-height:1.15;overflow-wrap:anywhere}
 .sh button{width:var(--tall);min-height:var(--tall);display:grid;place-items:center}
-#sh-back{margin-inline-start:-12px}
+#sh-back{width:44px;min-height:44px;margin-inline-end:8px;border-radius:var(--r);background:var(--field)}#sh-back svg{stroke-width:3}.page #sh-back{background:rgb(255 255 255/.14)} /* a button like the plus in the diary, so it's clear it goes back */
 .sh select{font-weight:800;border:0;background-color:var(--field);border-radius:var(--r);padding:6px 10px;margin-inline-start:4px;min-height:44px}
 .sb{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px}
 .sf{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
 .sb:has(+.sf[hidden]),.sb:last-child{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-.sf .pri{flex:1 1 200px}
+.sf .pri{flex:1 1 200px}.sf .sec:has(+.sec),.sf .sec+.sec{flex:1 1 120px}.sec.bad{color:var(--bad);border-color:currentColor}
 @media(min-width:700px){dialog{margin:auto;width:560px;height:min(860px,94vh);border-radius:18px}}
 /* .short: a small task gets a small panel, as tall as what's in it, by your thumb */
 dialog.short{height:fit-content;max-height:100%;margin-block:auto 0;border-radius:18px 18px 0 0}.short .sb{flex:0 1 auto}.short .sh{padding-top:6px}
@@ -280,7 +280,7 @@ dialog #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}.page #toast{b
 <button class="pri" data-do="add" id="t-add" aria-label="Log to diary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Log</button>
 <dialog id="sheet" aria-labelledby="sh-t">
   <div class="sh">
-    <button id="sh-back" data-do="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5l-7 7 7 7"/></svg></button>
+    <button id="sh-back" data-do="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
     <h2 id="sh-t" tabindex="-1"></h2>
     <button data-do="close" id="sh-x" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <p id="sh-s" hidden></p>

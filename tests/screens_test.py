@@ -93,6 +93,15 @@ with browsers() as (chrome, safari):
         ok(f"{width}: there at the end, with nothing under it", not away() and last <= pg.locator("#t-add").bounding_box()["y"], (last, pg.locator("#t-add").bounding_box())); pg.screenshot(path=str(SHOTS / f"s-float-{width}-end.png"))
         ctx.close()
 
+    # the meal's own name stays on top while you go through its foods
+    ctx, pg = open_on(chrome, 360, 740); pause = lambda ms=250: pg.wait_for_timeout(ms); long = "Breakfast Shake with Strawberries, Acme Chocolate"
+    pg.click("#t-foods"); pause(); pg.locator("#view .seg label", has_text="Meals").click(); pg.click("#top-add"); pause(); ok("a meal without a name yet", pg.inner_text("#sh-t") == "Create meal"); pg.fill("#m-name", long); ok("its name shows on top as you type", pg.inner_text("#sh-t") == f"Create {long}")
+    pg.click("[data-do=addItem]"); pause()
+    for _ in range(9): pg.click("#add-found [data-do=quick] >> nth=0"); pause(40)
+    pg.click("#sh-back"); pause(); pg.click("[data-do=saveMeal]"); pause(); pg.locator("#lib-found .row", has_text=long).click(); pause(); pg.evaluate("document.getElementById('sh-b').scrollTop = 9999"); pause()
+    title = pg.locator("#sh-t"); ok("editing it, scrolled to the end: the whole name is still there", title.inner_text() == f"Edit {long}" and title.is_visible() and title.evaluate("(e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().top >= 0 && document.getElementById('sh-b').scrollTop > 100"), title.inner_text())
+    wrong = pg.evaluate(MEASURE); ok("and it's easy to read", not wrong, wrong); pg.screenshot(path=str(SHOTS / "s-edit-meal.png")); ctx.close()
+
     # small tasks get a small panel, and the main button is always the last thing on the screen
     ctx, pg = open_on(chrome, 360, 740); pause = lambda ms=250: pg.wait_for_timeout(ms)
     def panel(what, *taps):
@@ -116,7 +125,7 @@ with browsers() as (chrome, safari):
     pg.click("#t-foods"); pause(); pg.locator("#view .seg label", has_text="Meals").click()
     for typed, said in (("", "this meal"), ("Ideal <b>dinner</b> ", "Ideal <b>dinner</b>")):
         pg.click("#top-add"); pause(); pg.fill("#m-name", typed); pg.click("[data-do=addItem]"); pause(); title = pg.inner_text("#sh-t"); pg.click("#add-found [data-do=quick] >> nth=0"); pause(); note = pg.inner_text("#toast span")
-        pg.locator("#add-found .row").first.click(); pause(); ok(f"it says {said}, on top, on the button and after", (title, pg.inner_text("#a-go"), note) == (f"Add to {said}", f"Add to {said}", f"Added to {said}"), (title, pg.inner_text("#a-go"), note)); pg.click("#a-go"); pause(); pg.click(SHUT); pause()
+        pg.locator("#add-found .row").first.click(); pause(); ok(f"it says {said}, on top, on the button and after", (title, pg.inner_text("#a-go")) == (f"Add to {said}", f"Add to {said}") and note.endswith(f" added to {said}") and not note.startswith(" "), (title, pg.inner_text("#a-go"), note)); pg.click("#a-go"); pause(); pg.click(SHUT); pause()
     pg.click("#t-settings"); pause()
     # over a target, in words; whole numbers for the day, and the food keeps its decimal
     for k, v in (("kcal", 200), ("fat", 5), ("protein", 90)): pg.fill(f"#g-{k}", str(v)); pg.press(f"#g-{k}", "Tab"); pause(150)
