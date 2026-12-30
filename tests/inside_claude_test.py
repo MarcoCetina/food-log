@@ -80,7 +80,7 @@ with chrome() as b:
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "almond milk"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); shot("34-ml")
     ok("almond milk starts at 100 ml", pg.input_value("#amt") == "100" and "ml" in pg.inner_text("#sh-b") and "grams" not in pg.inner_text("#sh-b"), pg.inner_text("#sh-b"))
     pg.click("[data-do=more]"); ok("drinks step by 50 ml", pg.input_value("#amt") == "150"); pg.fill("#amt", "250"); ok("250 ml is 37.5 kcal", pg.inner_text("#n-kcal") == "37.5", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
-    ok("diary says 250 ml", "250 ml" in pg.inner_text("#diary")); pg.locator("#diary .row", has_text="Almond milk").click(); pause(150); pg.click("[data-do=amountRemove]"); pause()
+    ok("diary says 250 ml", "250 ml" in pg.inner_text("#diary")); pg.locator("#diary .row", has_text="Almond milk").dblclick(); pause(150); pg.click("[data-do=amountRemove]"); pause()
     pg.click("#add-snacks"); pause(); pg.fill("#add-q", "spinach"); pause(150); pg.locator("#add-found .row").first.click(); ok("spinach is still in grams", pg.input_value("#amt") == "100" and "grams" in pg.inner_text("#sh-b")); pg.click(SHUT); pause()
     pg.click("#add-snacks"); pause(); pg.click("#a-newfood"); pg.click("#new-type"); [pg.fill(f"#f-{k}", v) for k, v in dict(name="Kombucha", serving="1 glass", grams="200", kcal="40").items()]; pg.select_option("#f-measure", "ml"); ok("ml fills in both spoons", [pg.input_value("#f-tea"), pg.input_value("#f-spoon")] == ["5", "15"] and "1 teaspoon is 5 ml" in pg.inner_text("#f-size"), pg.inner_text("#f-size")); shot("35-form"); pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
     ok("typed drink offers ml", pg.is_visible(".seg >> text=tablespoon (15 ml)")); n0 = len(day()["entries"]); pg.click("#a-not"); pause(); ok("Don't log it logs nothing, but keeps the food", len(day()["entries"]) == n0 and any(f["name"] == "Kombucha" and "spoon" not in f for f in lst("foods").values()) and not pg.is_visible("#sheet"))
@@ -102,7 +102,7 @@ with chrome() as b:
     ok("peanut butter opens on 1 tablespoon (16 g)", pg.input_value("#amt") == "1" and pg.inner_text("#n-size") == "1 tablespoon (16 g)" and pg.inner_text("#n-kcal") == "94.2", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal")))
     pg.click("[data-do=more]"); ok("two of them", pg.inner_text("#n-size") == "2 tablespoons (32 g)", pg.inner_text("#n-size")); pg.locator(".seg label", has_text="teaspoon").click(); ok("teaspoon is a third", pg.inner_text("#n-size") == "1 teaspoon (5.3 g)" and pg.inner_text("#n-kcal") == "31.4", (pg.inner_text("#n-size"), pg.inner_text("#n-kcal")))
     pg.fill("#amt", "2"); pg.click("#a-go"); pause(); ok("diary writes it out", "2 teaspoons (10.7 g)" in pg.inner_text("#diary"), pg.inner_text("#diary"))
-    pg.locator("#diary .row", has_text="Peanut").click(); pause(150); ok("editing keeps the spoon", pg.input_value("[name=unit]:checked") == "tsp" and pg.input_value("#amt") == "2"); pg.locator(".seg label", has_text="grams").click(); ok("spoon to grams", pg.input_value("#amt") == "10.67", pg.input_value("#amt")); pg.click("[data-do=amountRemove]"); pause()
+    pg.locator("#diary .row", has_text="Peanut").dblclick(); pause(150); ok("editing keeps the spoon", pg.input_value("[name=unit]:checked") == "tsp" and pg.input_value("#amt") == "2"); pg.locator(".seg label", has_text="grams").click(); ok("spoon to grams", pg.input_value("#amt") == "10.67", pg.input_value("#amt")); pg.click("[data-do=amountRemove]"); pause()
     pg.click("#add-breakfast"); pause(); pg.fill("#add-q", "weet"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("[data-spoon]"); pause(150); ok("own food asks for the spoon weight", pg.is_visible("#f-spoon")); pg.fill("#f-spoon", "6"); pg.click("[data-do=saveForm]"); pause(); ok("then offers spoons", "teaspoon (2 g)" in pg.inner_text("#sh-b"), pg.inner_text("#sh-b")); shot("37-own"); pg.click(SHUT); pause()
 
     # paste from another AI: fills in by itself
@@ -138,7 +138,7 @@ with chrome() as b:
     pg.click("#add-found [data-do=quick]"); pause(); pg.click(SHUT); pause(); shot("16-diary")
     ent = [e for e in day()["entries"] if e.get("groupName") == "Wednesday lunch"]
     ok("meal logged as a group of 2 foods", len(ent) == 2 and ent[0]["amount"] == 3 and ent[0]["slot"] == "lunch", ent)
-    ok("diary shows the meal's name", pg.locator("#diary strong", has_text="Wednesday lunch").count() == 1)
+    ok("diary shows the meal's name", pg.locator("#diary [data-do=unfold]", has_text="Wednesday lunch").count() == 1)
 
     # adding again opens in the folder that was open last, even after a restart
     pg.click("#add-dinner"); pause(); ok("Log opens the last folder", "Ideal meals" in pg.inner_text(".path"), pg.inner_text("#add-found")); pg.click(SHUT)
@@ -156,8 +156,8 @@ with chrome() as b:
     ok("half a meal halves each food", len(half) == 3 and all(e["amount"] == .5 for e in half) and half[0]["slot"] == "dinner", half)
 
     # open the group, edit one line, remove the meal, undo
-    pg.locator("[data-do=unfold]", has_text="Quick lunch").click(); pause(150); shot("19-unfolded")
-    pg.locator("#diary .in .row", has_text="Rice").click(); pause(150); pg.fill("#amt", "2"); pg.select_option("#a-slot", "dinner"); pg.click("#a-go"); pause()
+    pg.locator("[data-do=unfold]", has_text="Quick lunch").dblclick(); pause(150); shot("19-unfolded")
+    pg.locator("#diary .in .row", has_text="Rice").dblclick(); pause(150); pg.fill("#amt", "2"); pg.select_option("#a-slot", "dinner"); pg.click("#a-go"); pause()
     ok("one line changed", next(e for e in day()["entries"] if e["name"] == "Rice, cooked")["amount"] == 2)
     n = len(day()["entries"]); pg.click("[data-do=dropGroup]"); pause(); ok("meal removed", len(day()["entries"]) == n - 3); pg.click("#toast button"); pause(); ok("undo brings it back", len(day()["entries"]) == n)
 

@@ -17,9 +17,9 @@
 @font-face{font-family:Archivo;src:url(fonts/archivo-ext.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-2BA,U+1E00-1EFF} /* macrons and other accents */
 /* Colours: aubergine header, white page, carrot for every main action.
    light-dark(a, b) is the light and dark value of each colour. --ring marks the box you are in: carrot is too faint on white. --edge goes around boxes and
-   choices: at least 3 to 1 against what's on either side. Anything with an edge can be used, and a plain tinted box is only a message. */
+   choices: at least 3 to 1 against what's on either side. --item is a food or a meal, never as dark as the category it's in. Anything with an edge can be used, and a plain tinted box is only a message. */
 :root{color-scheme:light dark;
-  --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);
+  --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);--item:light-dark(#504956,#d3c8d6);
   --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
   --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);
   /* Sizes: seven for text, one corner and one height, so every screen looks like the same app. --big is for the one number a screen is about */
@@ -102,33 +102,42 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .meal{padding-bottom:22px;margin-top:20px}
 .names{margin-inline-start:-12px}
 .names li{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;padding-bottom:8px;transition:transform .15s}.names li:has(>span:first-child){grid-template-columns:12px minmax(0,1fr) 44px}
-.names button{display:grid;place-items:center}.names .grip{color:var(--mute);cursor:grab;touch-action:none;min-height:48px}.names .grip svg{stroke-width:3.4}
-.names .held{position:relative;z-index:1;transition:none}.names .held .box{box-shadow:0 6px 18px rgb(0 0 0/.28)}.names .held .grip{cursor:grabbing;opacity:1;transform:none}
-.cols{display:flex;justify-content:space-between;align-items:center;gap:12px}.order{display:inline-flex;align-items:center;gap:6px;font-weight:700;margin-block:-10px}.order svg{width:18px;height:18px;color:var(--mute)}.by-add{padding-inline-end:76px}
+.names button,.grip{display:grid;place-items:center}
+/* The dots, to drag a name or a food in a meal to another place */
+.grip{color:var(--mute);cursor:grab;touch-action:none;min-height:48px}.grip svg{stroke-width:3.4}.held{position:relative;z-index:1;transition:none!important}.held .grip{cursor:grabbing;opacity:1;transform:none}.names .held .box,.inmeal .held{box-shadow:0 6px 18px rgb(0 0 0/.28)}
+.inmeal li:has(.grip){display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;margin-inline-start:-12px;transition:transform .15s}.inmeal .held{background:var(--bg);border-radius:var(--r);margin-inline-end:-8px;padding-inline-end:8px}
+.cols{display:flex;justify-content:space-between;align-items:center;gap:12px}.order{display:inline-flex;align-items:center;gap:6px;font-weight:700;margin-block:-10px}.order svg{width:18px;height:18px;color:var(--mute)}.by-add{padding-inline-end:72px}
 .meal h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:var(--title);font-weight:800;padding-block:10px 8px}
 .meal h2 b{font-weight:inherit;font-variant-numeric:tabular-nums}
 .meal h2+small{display:block;margin-top:-6px;padding-bottom:9px}
 /* "Dinner +": the name and the plus are one button. An empty one takes a single line, so the whole day fits on the screen */
 .cat{margin-top:0;padding-bottom:0}.cat:first-child{margin-top:12px}
-.cat h2{align-items:center;min-height:52px;padding-block:0}.cat h2+small{margin-top:-4px}
+.cat h2{align-items:center;min-height:52px;padding-block:0}.cat h2+small{margin-top:-8px;padding-bottom:0}
 .put{display:inline-flex;align-items:center;gap:12px;min-height:52px;text-align:start;overflow-wrap:anywhere}
 .put span{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:var(--r);background:var(--field)}.put svg{width:20px;height:20px;stroke-width:2.6}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;padding:8px 0;line-height:1.3;overflow-wrap:anywhere}
-/* One line, under a heading: everything below it belongs to that heading. The rows themselves are only set apart by space */
-.cat>ul:not(:empty),.lab+ul:not(:empty){border-top:1px solid var(--hair);padding-top:4px}.cat>ul:not(:empty){padding-bottom:12px}
+/* No lines in a list: a line under a heading made its foods look like something separate. Close together means it belongs together,
+   so foods sit right under their category. An open meal gets more space after it, to show where it ends */
+.cat>ul:has([aria-expanded=true]){padding-bottom:12px}
+.lab+ul:not(:empty){padding-top:4px} /* room to tap "Latest first" above it */
 .row small{display:block}
-.row b{font-size:var(--strong);font-variant-numeric:tabular-nums}
+/* Tapped once in the diary: only highlighted, to read its numbers */
+#diary .row[aria-current]{background:var(--field);border-radius:var(--r);margin-inline:-12px;padding-inline:12px;width:calc(100% + 24px)}
+/* Only a category is bold and black. A food or a meal is dark grey and never bold, and so are its calories, so it's clear what belongs to what */
+.row:not(.fold){color:var(--item)}
+.row b{font-size:var(--strong);font-weight:500;font-variant-numeric:tabular-nums;text-align:end}.row b small{font-size:var(--tiny);font-weight:400;white-space:nowrap}.pcf i{font-style:normal;font-weight:700}.pcf i+i{margin-inline-start:4px}
 /* Choosing foods in the diary or in a meal: a tick in front of each, and the bottom of the screen says how many */
 :is(#diary,.inmeal,#add-found) .row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .picking #tabs .wrap:first-child,#picks:empty{display:none}
-#tabs #picks{grid-template-columns:44px minmax(0,1fr) auto auto;gap:6px;font-weight:700;line-height:1.2}#picks:empty{display:none!important}#picks .pri{white-space:nowrap;padding-inline:12px}#tabs #picks button:not(.pri){place-items:center;align-content:center;color:var(--ink);font-size:var(--text)}#tabs #picks button.bad:not(.pri){color:var(--bad)}#picks .txt{margin:0}#picks i,.seg i{font-style:normal}@media(max-width:350px){#picks i{display:none}}
+#tabs #picks{grid-template-columns:44px minmax(0,1fr) auto auto;gap:6px;font-weight:700;line-height:1.2}#picks:empty{display:none!important}#picks .pri{white-space:nowrap;padding-inline:8px}#tabs #picks button:not(.pri){place-items:center;align-content:center;color:var(--ink);font-size:var(--text)}#tabs #picks button.bad:not(.pri){color:var(--bad);padding-inline:0}#picks span{margin-inline:-6px}#picks .txt{margin:0 18px 0 0;min-width:64px}#picks i,.seg i{font-style:normal}@media(max-width:350px){#picks i{display:none}}
 .row[aria-pressed]{grid-template-columns:26px minmax(0,1fr) auto}
 .row[aria-pressed]::before{content:"";width:24px;height:24px;border-radius:50%;border:2px solid var(--mute)}
+.row[aria-pressed=mixed]::before{content:"–";display:grid;place-items:center;border-color:var(--ink);font-weight:800;line-height:1}
 .row[aria-pressed=true]::before{content:"✓";display:grid;place-items:center;border-color:var(--ink);background:var(--ink);color:var(--bg);font-size:var(--small);font-weight:800;line-height:1}
 /* Swiping a food away shows what will happen under it */
 :is(#diary,.inmeal) .row{touch-action:pan-y;transition:transform .16s}#toast{touch-action:pan-y;transition:transform .16s}
-.swiped{position:relative;overflow:clip;background:var(--bad);color:var(--bg)}.swiped .row{position:relative;z-index:1;background:var(--bg);color:var(--ink);box-shadow:none;opacity:1}
-.swiped::after{content:"Remove";position:absolute;inset:0 16px 0 auto;display:grid;place-items:center;font-weight:700}.swiped.right::after{inset:0 auto 0 16px}
+.swiped{position:relative;overflow:clip;background:var(--bad);color:var(--bg)}.swiped .row{position:relative;z-index:1;background:var(--bg);color:var(--item);box-shadow:none;opacity:1}
+.swiped .grip{height:100%;background:var(--bg)}.swiped.right .grip{visibility:hidden}.swiped::after{content:"Remove";position:absolute;inset:0 16px 0 auto;display:grid;place-items:center;font-weight:700}.swiped.right::after{inset:0 auto 0 16px}
 .in{padding-inline-start:18px}
 .tog{display:flex!important;align-items:center;gap:4px}.tog svg{width:18px;height:18px;transition:transform .16s}
 [aria-expanded=true] .tog svg{transform:rotate(180deg)}
@@ -162,7 +171,8 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 .sb{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:16px}
 .sf{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
 .sb:has(+.sf[hidden]),.sb:last-child{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
-.sf .pri{flex:1 1 200px}.sf .sec:has(+.sec),.sf .sec+.sec{flex:1 1 120px}.sec.bad{color:var(--bad);border-color:currentColor}
+.sf .pri{flex:1 1 200px}.sf .bad:first-child{align-self:stretch;min-width:64px;margin-inline-end:12px}.sf .bad:first-child+.pri{flex-basis:150px} /* Delete or Remove, 24 px from Save: fingers land a little to the right, and Save has no Undo */
+.sf .sec:has(+.sec),.sf .sec+.sec{flex:1 1 120px}.sec.bad{color:var(--bad);border-color:currentColor}
 @media(min-width:700px){dialog{margin:auto;width:560px;height:min(860px,94vh);border-radius:18px}}
 /* .short: a small task gets a small panel, as tall as what's in it, by your thumb */
 dialog.short{height:fit-content;max-height:100%;margin-block:auto 0;border-radius:18px 18px 0 0}.short .sb{flex:0 1 auto}.short .sh{padding-top:6px}
@@ -197,7 +207,7 @@ dialog #tabs{position:static;flex:none}
 .cam video{display:block;width:100%;height:100%;object-fit:cover}
 .cam::after{content:"";position:absolute;inset:27% 9%;border:4px solid var(--acc);border-radius:var(--r)} /* where to hold the barcode */
 .lab{font-size:var(--text);font-weight:700;padding-block:20px 8px}
-.food{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+.food{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.food .row{gap:8px}
 .path{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-inline-start:-6px;padding-block:10px 2px}
 .path button{padding:0 6px;color:var(--mute);text-align:start}.path svg{width:16px;height:16px;color:var(--mute)}
 .path [aria-current]{color:var(--ink);font-weight:700}

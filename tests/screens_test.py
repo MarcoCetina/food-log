@@ -11,14 +11,19 @@ MEASURE = (ROOT / "tests" / "measure.js").read_text(encoding="utf8").split("\n",
 OUT = """(() => { const s = document.getElementById("sh-b"), bad = [...document.querySelectorAll("button, select, input:not(.file)")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && (r.left < -11 || r.right > innerWidth + 1); });
   return [document.documentElement.scrollWidth - innerWidth, s.scrollWidth - s.clientWidth, ...bad.map((e) => e.id || e.textContent)].filter((x) => typeof x === "string" || x > 0); })()"""
 BUTTON = "(() => { const r = document.querySelector('#sh-f .pri').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; })()"
+# a screen that is still sliding in covers its neighbours, so wait until everything that ends has ended. A slow computer takes longer than any fixed pause
+STILL = "Promise.all(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => {})"
+# the red words at the bottom, the space to the orange button, whether they share a line, its size, and whether anything is cut off or needs a second line
+BOTTOM = """(() => { const box = document.querySelector("#sheet[open] #sh-f") || document.getElementById("picks"), red = box.querySelector(".bad").getBoundingClientRect(), main = box.querySelector(".pri").getBoundingClientRect(), all = [...box.querySelectorAll("button")];
+  return { red: all.find((b) => b.matches(".bad")).innerText, first: all[0].matches(".bad"), gap: Math.round(main.left - red.right), line: Math.abs(red.top + red.bottom - main.top - main.bottom) < 3, size: [Math.round(red.width), Math.round(red.height)], out: box.scrollWidth > box.clientWidth || box.querySelector("[role=status]")?.offsetHeight > 30 }; })()"""
 looks = {}
 
 with browsers() as (chrome, safari):
     site, webkit = serve(ROOT), safari()
 
-    def open_on(browser, width, height, **more):
+    def open_on(browser, width, height, mine={}, **more):
         ctx = browser.new_context(**{**PHONE, "viewport": {"width": width, "height": height}, **more}, service_workers="block")
-        my_data(ctx, BAR, NET)
+        my_data(ctx, BAR, NET, **mine)
         page = ctx.new_page()
         listen(page)
         page.goto(site)
@@ -32,7 +37,7 @@ with browsers() as (chrome, safari):
         pause = lambda ms=200: pg.wait_for_timeout(ms)
         out, poor = {}, {}
         def look(screen):
-            pause(); pg.screenshot(path=str(SHOTS / f"s-{name}-{screen}.png")); out.update({screen: pg.evaluate(OUT)} if pg.evaluate(OUT) else {}); wrong = pg.evaluate(MEASURE); poor.update({screen: wrong} if wrong else {})
+            pause(); pg.evaluate(STILL); pg.screenshot(path=str(SHOTS / f"s-{name}-{screen}.png")); out.update({screen: pg.evaluate(OUT)} if pg.evaluate(OUT) else {}); wrong = pg.evaluate(MEASURE); poor.update({screen: wrong} if wrong else {})
         look("diary"); first = pg.locator("#t-diary").bounding_box(); ok(f"{name}: the button says Log", pg.inner_text("#t-add") == "Log"); pg.click("#t-add"); look("log")
         ok(f"{name}: a sheet opens on its title, with no box around the cross", pg.evaluate("document.activeElement.id") == "sh-t", pg.evaluate("document.activeElement.id"))
         looks[name] = pg.evaluate("(() => { const c = getComputedStyle(document.getElementById('to')); return [c.backgroundColor, c.appearance, c.borderTopWidth, c.borderRadius]; })()")
@@ -47,7 +52,7 @@ with browsers() as (chrome, safari):
         ok(f"{name}: no main button in Settings, and the tabs stay put", not pg.is_visible("#t-add") and pg.locator("#top-add").count() == 0 and pg.locator("#t-diary").bounding_box() == first)
         ok(f"{name}: home screen advice only on an iPhone", (pg.locator("#d-home").count() == 1) == name.startswith("iphone"))
         pg.click("#t-tried"); look("tried"); pg.click("#top-add"); look("note"); pg.click(SHUT); pg.click("#t-diary"); pause()
-        ok(f"{name}: one line under a category, and none between its foods", pg.evaluate("[...document.querySelectorAll('#diary *')].filter((e) => parseFloat(getComputedStyle(e).borderTopWidth) || parseFloat(getComputedStyle(e).borderBottomWidth)).map((e) => e.tagName).join()") == "UL"); r = pg.locator("#diary .row").first; r.evaluate("(e) => e.scrollIntoView({ block: 'center' })"); at = r.bounding_box(); pg.mouse.move(at["x"] + 60, at["y"] + 15); pg.mouse.down(); pause(600); pg.mouse.up(); look("choosing"); pg.click("[data-do=unpick]")
+        ok(f"{name}: no lines in the diary, under a category or between its foods", pg.evaluate("[...document.querySelectorAll('#diary *')].filter((e) => parseFloat(getComputedStyle(e).borderTopWidth) || parseFloat(getComputedStyle(e).borderBottomWidth)).map((e) => e.tagName).join()") == ""); r = pg.locator("#diary .row").first; r.evaluate("(e) => e.scrollIntoView({ block: 'center' })"); at = r.bounding_box(); pg.mouse.move(at["x"] + 60, at["y"] + 15); pg.mouse.down(); pause(600); pg.mouse.up(); look("choosing"); pg.click("[data-do=unpick]")
         ok(f"{name}: nothing sticks out", not out, out)
         ok(f"{name}: easy to read and to tap, with nothing overlapping", not poor, poor)
         ctx.close()
@@ -100,7 +105,24 @@ with browsers() as (chrome, safari):
     for _ in range(9): pg.click("#add-found [data-do=quick] >> nth=0"); pause(40)
     pg.click("#sh-back"); pause(); pg.click("[data-do=saveMeal]"); pause(); pg.locator("#lib-found .row", has_text=long).click(); pause(); pg.evaluate("document.getElementById('sh-b').scrollTop = 9999"); pause()
     title = pg.locator("#sh-t"); ok("editing it, scrolled to the end: the whole name is still there", title.inner_text() == f"Edit {long}" and title.is_visible() and title.evaluate("(e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().top >= 0 && document.getElementById('sh-b').scrollTop > 100"), title.inner_text())
-    wrong = pg.evaluate(MEASURE); ok("and it's easy to read", not wrong, wrong); pg.screenshot(path=str(SHOTS / "s-edit-meal.png")); ctx.close()
+    pg.evaluate(STILL); wrong = pg.evaluate(MEASURE); ok("and it's easy to read", not wrong, wrong); pg.screenshot(path=str(SHOTS / "s-edit-meal.png")); ctx.close()
+
+    # what deletes or removes is in the same place everywhere: red words on the left, 24 px from the orange button. And never where "Yes, delete" comes
+    mine = {"folders": [{"id": "gym", "name": "Gym"}], "meals": [{"id": "mix", "name": "Bar and drink", "items": [["bar", "1 serving"], ["net", "1 serving"]]}], "tried": [{"id": "mint", "name": "Mint bar", "again": "no", "at": "2026-12-01"}]}
+    for name, browser, width, height, more in (("iphone", webkit, 393, 660, {"user_agent": IPHONE}), ("fold-closed", chrome, 360, 740, {}), ("fold-open", chrome, 752, 740, {}), ("fold-side", chrome, 840, 300, {}), ("small", chrome, 320, 640, {})):
+        ctx, pg = open_on(browser, width, height, mine, **more); pause = lambda ms=250: pg.wait_for_timeout(ms); seen, poor = {}, {}
+        def bottom(what): pause(); pg.evaluate(STILL); seen[what] = pg.evaluate(BOTTOM); wrong = pg.evaluate(MEASURE); poor.update({what: wrong} if wrong else {}); pg.screenshot(path=str(SHOTS / f"s-{name}-bottom-{what}.png"))
+        def asks(what, button):  # tap where Delete was again, once the half second is over
+            r = pg.locator(button).bounding_box(); pg.click(button); pause(700); at = pg.evaluate("([x, y, w, h]) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => document.elementFromPoint(x + 1 + (w - 2) * i / 2, y + 1 + (h - 2) * j / 2)?.id))", [r["x"], r["y"], r["width"], r["height"]])
+            ok(f"{name}: a late second tap on Delete can't delete a {what}", "sure" not in at and pg.is_visible("#sure"), at); pg.click("#unsure"); pause()
+        pg.click("#add-lunch"); pause(); pg.fill("#add-q", "salted"); pause(); pg.locator("#add-found [data-do=quick]").first.click(); pause(); pg.click("#sh-back"); pause(); pg.locator("#diary .row").first.dblclick(); bottom("amount"); pg.click(SHUT); pause()
+        r = pg.locator("#diary .row").first; r.evaluate("(e) => e.scrollIntoView({ block: 'center' })"); at = r.bounding_box(); pg.mouse.move(at["x"] + 60, at["y"] + 15); pg.mouse.down(); pause(600); pg.mouse.up(); bottom("choosing"); pg.click("[data-do=unpick]"); pause()
+        pg.click("#t-foods"); pause(); pg.locator("#view .seg label", has_text="Foods").click(); pause(); pg.locator("#lib-found .row").first.click(); bottom("food"); asks("food", "#f-delete"); pg.click(SHUT); pause()
+        pg.locator("#view .seg label", has_text="Meals").click(); pause(); pg.locator("#lib-found .row", has_text="Bar and drink").click(); bottom("meal"); asks("meal", "#m-delete"); pg.locator(".inmeal .row").first.click(); bottom("meal-amount"); pg.click(SHUT); pause()
+        pg.locator("#lib-found .row, #lib-found [data-do=folder]", has_text="Gym").first.click(); pause(); pg.click("[data-do=editFolder]"); bottom("folder"); pg.click(SHUT); pause()
+        pg.click("#t-tried"); pause(); pg.locator("#tr-found .row", has_text="Mint").click(); bottom("note"); pg.click(SHUT); ctx.close()
+        ok(f"{name}: Delete and Remove are on the left, 24 px from the orange button, on one line", len(seen) == 7 and all(b["gap"] == 24 and b["line"] and not b["out"] and b["red"] in ("Delete", "Remove") and min(b["size"]) >= 44 and b["size"][0] >= 64 and b["first"] == (k != "choosing") for k, b in seen.items()), seen)
+        ok(f"{name}: and all of it is easy to read and to tap", not poor, poor)
 
     # small tasks get a small panel, and the main button is always the last thing on the screen
     ctx, pg = open_on(chrome, 360, 740); pause = lambda ms=250: pg.wait_for_timeout(ms)
@@ -131,7 +153,7 @@ with browsers() as (chrome, safari):
     for k, v in (("kcal", 200), ("fat", 5), ("protein", 90)): pg.fill(f"#g-{k}", str(v)); pg.press(f"#g-{k}", "Tab"); pause(150)
     pg.click("#t-diary"); pause(); pg.click("#t-add"); pause(); pg.fill("#add-q", "salted"); pause(); pg.locator("#add-found .row").first.click(); pause(); pg.fill("#amt", "1.07"); pause(100)
     ok("a food keeps its decimal", pg.inner_text("#n-kcal") == "224.7", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
-    ok("the day doesn't, and says what's over", pg.inner_text(".big b") == "225" and "25 over" in pg.inner_text(".big p") and pg.locator(".macros .over").all_inner_texts() == ["2 g over"] and pg.inner_text("#diary .row b") == "224.7", pg.inner_text("#top"))
+    ok("the day doesn't, and says what's over", pg.inner_text(".big b") == "225" and "25 over" in pg.inner_text(".big p") and pg.locator(".macros .over").all_inner_texts() == ["2 g over"] and pg.inner_text("#diary .row b").split("\n")[0] == "224.7", pg.inner_text("#top"))
     ctx.close(); ctx, pg = open_on(chrome, 360, 740, reduced_motion="reduce"); pg.click("#add-lunch"); ok("nothing moves for someone who asked for less motion", pg.evaluate("document.getAnimations().length") == 0); ctx.close()
 
     # opening and closing the phone halfway through something, then the edges and the small water buttons

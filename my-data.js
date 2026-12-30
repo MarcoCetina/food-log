@@ -69,7 +69,7 @@ const MY_DATA = {
   folders: [],
 
   // Saved meals: { id, name, folder, items: [["a food's id", "120 g"], ["usda-1105314", "1 serving"]] }. Amounts as in opens, or in
-  // "tablespoons" and "teaspoons". usda- and a number is an everyday food from basics.js
+  // "tablespoons" and "teaspoons". usda- and a number is an everyday food from basics.js, and ["water", "300 ml"] is plain water
   meals: [
     { id: "choco-snack", name: "Choco Snack", items: [["alternative-dairy-co-barista-soy-milk", "112 ml"], ["better-keto-store-protein-crisps-cocoa", "20 g"]] },
     { id: "top-sirloin-olive-oil-magic-salt", name: "Top Sirloin, Olive Oil, Magic Salt", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"]] },

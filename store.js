@@ -14,6 +14,7 @@
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
      days/DATE     {date, water, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
+                   water is only what was tapped. Water logged as a food is an entry, and waterIn() in foods.js adds it to the day
      targets       {kcal, protein, carbs, fat, water, pour}        daily targets, any can be missing. pour is one tap of water
      tried         {list: [{id, name, brand, shop, barcode, food, again, why, note, at}]}   products you've tried. again is
                    "no", "maybe" or "yes"; why holds the ids of reasons, with spaces between; food is a food's ID

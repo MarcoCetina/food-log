@@ -281,6 +281,9 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null && 
 // What a diary entry or a meal copies from a food
 const VALUES = ["name", "brand", "serving", "grams", "liquid", "spoon", ...NUTRIENTS];
 
+// Plain water, as a food: for a meal, or to log on its own. It isn't from USDA, so it's here and not in basics.js
+const WATER = { id: "water", name: "Water", brand: "", serving: "200 ml", grams: 200, liquid: true, kcal: 0, protein: 0, carbs: 0, fat: 0, basic: true };
+
 // "40 g", "112 ml", "1.5 servings" or "2 tablespoons" -> {amount, unit}. Anything else -> null
 function readAmount(text) {
   const [, n, unit] = /^(\d+(?:\.\d+)?) (g|ml|servings?|tablespoons?|teaspoons?)$/.exec(text || "") || [];
@@ -293,7 +296,7 @@ const ownFood = ({ opens, ...f }) => {
 // my-data.js as the records the app uses. "my-" keeps them apart from what's made in the app. Without the file, the app is simply empty
 function ownData({ foods = [], folders = [], meals = [], tried = [], targets = {}, slots = [], reasons = [] }) {
   const mine = foods.map(ownFood), my = (id) => (id ? "my-" + id : null);
-  const foodFor = (id) => mine.find((f) => f.id === my(id)) || BASICS.filter((row) => "usda-" + row[0] === id).map(basicFood)[0];
+  const foodFor = (id) => mine.find((f) => f.id === my(id)) || (id === WATER.id && WATER) || BASICS.filter((row) => "usda-" + row[0] === id).map(basicFood)[0];
   return {
     foods: mine, targets, slots, reasons,
     folders: folders.map((f) => pick({ id: my(f.id), name: f.name, parent: my(f.parent) }, ["id", "name", "parent"])),
@@ -358,6 +361,11 @@ const unitSize = (f, unit) => ({ g: 1, tsp: spoonOf(f) / 3, tbsp: spoonOf(f) })[
 // How many servings an entry is
 const servings = (e) => (e.unit === "serving" ? e.amount : (e.amount * unitSize(e, e.unit)) / (e.grams || 100));
 
+// Someone else's shared meal brings its water under another id, so its name, its ml and its 0 calories tell too
+const isWater = (e) => e.food === WATER.id || (fold(e.name).trim() === "water" && weightUnit(e) === "ml" && !e.kcal);
+// How many ml of water are in what was logged. The day's water is this and what was tapped, added up each time: neither is ever copied into the other
+const waterIn = (entries) => entries.filter(isWater).reduce((ml, e) => ml + e.amount * (unitSize(e, e.unit) || 0), 0);
+
 // Exact: nothing is rounded here, or anywhere before it reaches the screen
 function total(entries) {
   const sum = Object.fromEntries(NUTRIENTS.map((k) => [k, 0]));
@@ -369,6 +377,30 @@ function total(entries) {
 const show = (n) => (n == null ? "–" : (Math.abs(n) < 0.05 ? 0 : n).toLocaleString("en-NZ", { maximumFractionDigits: 1 }));
 const whole = (n) => show(n == null ? n : Math.round(n)); // for the totals of a day and of a category. A food or a meal keeps its decimal
 const showAmount = (n) => n.toLocaleString("en-NZ", { maximumFractionDigits: 2 });
+
+// One serving in words: "1 scoop (30 g)"
+const servingText = (f) => spellSpoons(f.serving) + (f.grams && gramsIn(f.serving) == null ? ` (${showAmount(f.grams)} ${weightUnit(f)})` : "");
+// The same as something to count in, beside a number: "scoop (30 g)", but "× 2 biscuits" when one serving is already more than one
+const servingName = (f) => servingText(f).replace(/^1 (?=\D)/, "").replace(/^(?=\d)/, "× ");
+/* Several servings, already worked out: 0.25 of "1 scoop" is "0.25 scoop", and 1.5 of "2 biscuits (33 g)" is "3 biscuits (49.5 g)".
+   A serving with other numbers in it, or none, can't be worked out safely: that stays "2 × 1 pack (2 bars)". */
+function servingTimes(f, n) {
+  const text = spellSpoons(f.serving).trim(), bare = text.replace(/\s*\([^()]*\d\s*(?:g|gm|grams?|ml|millilit(?:re|er)s?)\)/i, "");
+  const [, first, rest] = /^([\d.,/ ½¼¾]*[\d½¼¾])\s*(\D+)$/.exec(bare) || [], each = num(first);
+  if (n === 1) return servingText(f);
+  if (!each || /[½¼¾]/.test(rest) || (bare !== text && !f.grams)) return `${showAmount(n)} × ${servingText(f)}`;
+  return `${showAmount(each * n)} ${counted(rest, round(each * n, 2))}${f.grams && (bare !== text || gramsIn(text) == null) ? ` (${showAmount(round(f.grams * n, 1))} ${weightUnit(f)})` : ""}`;
+}
+// "scoop" -> "scoops" for more than one, "biscuits" -> "biscuit" for one or less. In "cup cooked" it's the cup that is counted, in "large egg" the egg
+const COUNTED = /^(scoop|cup|slice|piece|bar|bottle|can|tin|jar|tub|pot|pottle|packet|pack|bag|sachet|box|pouch|glass|bowl|plate|mug|serving|portion|handful|tablet|capsule|pill|drop|stick|square|tablespoon|teaspoon|dose|shot)(e?s)?$/i;
+function counted(words, n) {
+  const [, head, tail = ""] = /^(.*?)(\s*[,(].*|\s(?:of|with|in)\s.*)?$/.exec(words), list = head.split(" "), known = list.findIndex((w) => COUNTED.test(w) || UNIT.test(w)), at = known < 0 ? list.length - 1 : known;
+  list[at] = n > 1 ? many(list[at]) : single(list[at]);
+  return list.join(" ") + tail;
+}
+const UNIT = /^(k?g|mc?g|µg|ug|ml|l|oz|lb|iu|kj)$/i, AS_IT_IS = /[^a-z-]|(ss|us|is)$/i; // "mg" never gets an s, and "glass" already ends in one
+const single = (w) => (UNIT.test(w) || AS_IT_IS.test(w) ? w : /^(cook|brown|smooth|vegg|p)ies$/i.test(w) ? w.slice(0, -1) : /ies$/i.test(w) ? w.slice(0, -3) + "y" : /(ss|x|ch|sh|tomato|potato)es$/i.test(w) ? w.slice(0, -2) : /(lea|loa|hal)ves$/i.test(w) ? w.slice(0, -3) + "f" : w.replace(/s$/i, ""));
+const many = (w) => (UNIT.test(w) || (AS_IT_IS.test(w) && !/ss$/i.test(w)) || single(w) !== w ? w : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + "ies" : /(ss|x|ch|sh|tomato|potato)$/i.test(w) ? w + "es" : /(lea|loa|hal)f$/i.test(w) ? w.slice(0, -1) + "ves" : w + "s");
 
 const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 // Every typed word must appear. Names that start with the search come first, then the most recently eaten.

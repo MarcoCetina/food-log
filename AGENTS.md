@@ -26,14 +26,17 @@ with one or two plain sentences about what's different.
    Always say "calories", never kcal or energy.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
+   Every other amount is written already worked out too: "0.25 scoop", "3 biscuits (49.5 g)", never "0.25 × 1 scoop" (`servingTimes()`).
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
    uses it when the owner taps Use.
 9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
-   amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200.
+   amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200. Water is also a food, for a meal or on its
+   own: search "water". The day shows both together (`waterIn()`), and each is changed where it was added.
 10. **Folders for meals are optional** and can sit inside each other. Logging opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
 12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, for the eye:
-    to one decimal for a food or a meal, and `whole()` to none for the totals of a day or a category. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
+    to one decimal for a food or a meal, and `whole()` to none for the totals of a day or a category, and for the small "**P** 21g **C** 10g **F** 53g"
+    under the calories and under a category (`macroShort()`): bold letters, no dots, always in that order. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
 
 13. **Everything can be changed in the app, by hand.** An AI is a faster way, never the only way. Whatever is kept, or comes in through
     `my-data.js`, has a box, a choice or a button on a screen, and so does every list of names (eating categories, reasons). Add a
@@ -44,9 +47,14 @@ with one or two plain sentences about what's different.
     in the code, the tests or the guides. Use invented examples (Acme, MegaMart). `tests/template_test.js` makes the blank copy on every
     publish, and names whatever slipped through.
 
-15. **Many at once, and no accidents.** Holding a food chooses several: in the Diary, in a meal, and in the list while adding to a meal. Swiping
+15. **Many at once, and no accidents.** In the Diary, the first tap only highlights a food or a meal, to read its numbers, and a second tap opens it. A tap
+    anywhere else takes the highlight away. Holding a food chooses several: in the Diary, in a meal, and in the list while adding to a meal. In the
+    Diary, ticking a meal ticks all its foods and opens it, so some can be unticked. Swiping
     removes one from the Diary or a meal, with Undo and no question. Deleting a food or a meal from the list asks first (`askDelete()`), with two equal
-    buttons, "No, keep" and "Yes, delete", neither orange. Nothing that deletes sits where another button just was, and a second tap by accident does nothing.
+    buttons, "No, keep" and "Yes, delete", neither orange. The buttons at the bottom are the same everywhere: Delete or Remove in red words on the left, 24 px
+    from the orange one, and Cancel on the right. So Delete is never where Cancel or "Yes, delete" is. Nothing that deletes without asking sits where another
+    button just was, and a second tap by accident in the same place does nothing (one rule for the whole bottom, where `app.js` listens for a click).
+    What has an order of its own is dragged by the dots on its left: the foods in a meal, eating categories and reasons (`dragRow()`).
 
 ## How the code works
 
@@ -144,8 +152,10 @@ Text sizes, the corner and the height of what you tap are there too (`--tiny` to
 anything else. The main button is always in `foot` of `sheet()`, at the bottom and never in the middle. `sheet()` has three kinds: "page" for
 logging to a day, which is still the Diary: it keeps the purple top and the menu, and has an arrow back instead of the cross that closes a panel; "short" for a small task; and a whole sheet for a form.
 What's over a target is said in words, not only with a full bar. A switch between a few choices is white with
-the chosen one filled in purple, never tinted like a box to type in. A thin line only goes under a heading, and
-means that what's below belongs to it. Rows in a list are set apart by space, never by that same line.
+the chosen one filled in purple, never tinted like a box to type in. There are no lines in a list, not
+under a heading either: the owner reads a line as "this is something else". What belongs together sits close together, with more space before the next heading.
+Only a category, a folder or a heading is bold and in black (`--ink`). The name of a food or a meal, and its calories, are never bold and never black: they're
+dark grey (`--item`), because they looked like another category. The owner tried plum and found it hard to read.
 
 ## Publishing
 

@@ -1,7 +1,7 @@
 """Shared by the browser tests: serves the app from this folder, opens it at phone size, and keeps score."""
 import functools, http.server, json, os, pathlib, shutil, sys, threading
 from contextlib import contextmanager
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Locator, Page, sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "tests" / "shots"  # pictures of the screens, to look at after a run. Not kept in git
@@ -10,6 +10,21 @@ PHONE = dict(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_m
              locale="en-NZ", timezone_id="Asia/Tokyo", color_scheme="light")
 results, errors = [], []
 SHUT = "#sh-x:visible, .page #sh-back:visible"  # leaves whatever is open: the cross of a panel, or the arrow of the log page
+
+
+# The app ignores a second tap in the same place at the bottom for half a second. Nobody does that on purpose, so a click here waits like a person would.
+# dblclick() is the accident, and doesn't wait
+LOW = """addEventListener("click", ({ target, detail, clientX: x, clientY: y }) => { if (detail && target.closest?.("#sh-f, #picks")) window.__low = { x, y, at: performance.now() }; }, true)"""
+def patient(click, find):
+    def tap(self, *args, **more):
+        page = self if isinstance(self, Page) else self.page
+        low = page.evaluate("window.__low && { ...window.__low, left: 550 - (performance.now() - window.__low.at) }")
+        if low and low["left"] > 0:
+            box = find(self, *args).bounding_box()
+            if box and abs(box["x"] + box["width"] / 2 - low["x"]) < 45 and abs(box["y"] + box["height"] / 2 - low["y"]) < 45: page.wait_for_timeout(low["left"])
+        return click(self, *args, **more)
+    return tap
+Page.click, Locator.click = patient(Page.click, lambda page, selector: page.locator(selector).first), patient(Locator.click, lambda one: one)
 
 
 def ok(what, passed, detail=""):
@@ -55,6 +70,7 @@ def browsers():
 def listen(page):
     """Collects anything the page reports as an error. Network failures are left out: some tests cause them on purpose."""
     page.set_default_timeout(5000)
+    page.add_init_script(LOW)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "ERR_" not in m.text and "interactive-widget" not in m.text and errors.append(m.text))
 
