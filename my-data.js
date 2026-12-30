@@ -65,6 +65,8 @@ const MY_DATA = {
     { id: "gat-nitraflex-pre-workout-grape", name: "Nitraflex Pre-Workout, Grape", brand: "GAT Sport", serving: "1 scoop", grams: 10.3, opens: "0.4 servings", kcal: 5, protein: 0, carbs: 0.9, fat: 0, sodium: 105 },
     { id: "redmond-re-lyte-lemon-lime", name: "Re-Lyte Hydration, Lemon Lime", brand: "Redmond", serving: "1 scoop", opens: "0.25 servings", kcal: 0, protein: 0, carbs: 0, fat: 0, sodium: 810, source: "https://redmond.life/products/re-lyte-hydration" },
     { id: "doctors-best-l-citrulline-powder", name: "L-Citrulline Powder", brand: "Doctor's Best", serving: "1 scoop", grams: 3, opens: "12 g", kcal: 0, source: "https://doctorsbest.com/products/doctor-s-best-l-citrulline-powder-7-oz-200-g-69214" },
+    // its label is for 1 tablespoon (15 ml): 130 calories and 14 g of fat. It opens on a teaspoon, which is exactly a third
+    { id: "bulletproof-brain-octane-mct-oil-original", name: "Brain Octane MCT Oil, Original", brand: "Bulletproof", shop: "iHerb", serving: "1 teaspoon", grams: 5, liquid: true, kcal: 130 / 3, protein: 0, carbs: 0, fat: 14 / 3, satfat: 14 / 3, source: "https://nz.iherb.com/pr/bulletproof-brain-octane-mct-oil-original-14-fl-oz-414-ml/116057", at: "2026-12-31" },
   ],
 
   // Folders for meals: { id, name, parent }. parent is another folder's id, or left out
@@ -75,24 +77,24 @@ const MY_DATA = {
   // Saved meals: { id, name, folder, items: [["a food's id", "120 g"], ["usda-1105314", "1 serving"]] }. Amounts as in opens, or in
   // "tablespoons" and "teaspoons". usda- and a number is an everyday food from basics.js, and ["water", "300 ml"] is plain water
   meals: [
-    { id: "choco-snack", name: "Choco Snack", items: [["alternative-dairy-co-barista-soy-milk", "112 ml"], ["better-keto-store-protein-crisps-cocoa", "20 g"]] },
+    { id: "choco-snack", name: "Choco Snack", folder: "moderate-carb-diet", items: [["alternative-dairy-co-barista-soy-milk", "112 ml"], ["better-keto-store-protein-crisps-cocoa", "20 g"]] },
     { id: "top-sirloin-olive-oil-magic-salt", name: "Top Sirloin, Olive Oil, Magic Salt", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"]] },
-    { id: "pre-workout", name: "Pre Workout", items: [["ehplabs-oxygreens-strawberry-margarita", "5 g"], ["gat-nitraflex-pre-workout-grape", "0.4 servings"], ["muscletech-peak-atp", "1 serving"], ["gat-nitraflex-hydration-blue-raspberry", "1 serving"], ["nutricost-dextrose-unflavoured", "20 g"]] },
-    { id: "breakfast-shake-dymatize", name: "Breakfast Shake", folder: "moderate-carb-diet", items: [["so-good-almond-milk-unsweetened", "112 ml"], ["water", "250 ml"], ["dymatize-iso100-gourmet-chocolate", "1 serving"], ["thorne-creatine", "7.5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-collagenup", "1 serving"], ["strawberries-foodie", "50 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
+    { id: "pre-workout", name: "Pre Workout", folder: "moderate-carb-diet", items: [["ehplabs-oxygreens-strawberry-margarita", "5 g"], ["gat-nitraflex-pre-workout-grape", "0.4 servings"], ["muscletech-peak-atp", "1 serving"], ["gat-nitraflex-hydration-blue-raspberry", "1 serving"], ["nutricost-dextrose-unflavoured", "20 g"]] },
+    { id: "breakfast-shake-dymatize", name: "Breakfast Shake", folder: "moderate-carb-diet", items: [["so-good-almond-milk-unsweetened", "112 ml"], ["water", "250 ml"], ["dymatize-iso100-gourmet-chocolate", "1 serving"], ["thorne-creatine", "7.5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-collagenup", "1 serving"], ["bulletproof-brain-octane-mct-oil-original", "1 serving"], ["strawberries-foodie", "50 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "breakfast-shake-musashi-plant", name: "Breakfast Shake, Musashi Plant", items: [["musashi-plant-protein-chocolate", "32 g"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["strawberries-foodie", "50 g"]] },
-    { id: "post-workout-dymatize", name: "Post Workout, Dymatize", items: [["dymatize-iso100-gourmet-chocolate", "1.5 servings"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
+    { id: "post-workout-dymatize", name: "Post Workout, Dymatize", folder: "moderate-carb-diet", items: [["dymatize-iso100-gourmet-chocolate", "1.5 servings"], ["strawberries-foodie", "50 g"], ["psycho-pharma-beta-ecdysterone", "1 serving"]] },
     { id: "post-workout-musashi-plant", name: "Post Workout, Musashi Plant", items: [["musashi-plant-protein-chocolate", "48 g"], ["psycho-pharma-beta-ecdysterone", "1 serving"], ["strawberries-foodie", "50 g"]] },
     { id: "chocolate-hazelnut-crunch-pot", name: "Chocolate-Hazelnut Crunch Pot", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["alternative-dairy-co-barista-soy-milk", "40 ml"], ["sweetleaf-sweet-drops-chocolate", "2 servings"], ["better-keto-store-protein-crisps-cocoa", "20 g"], ["choc-zero-dark-cocoa-hazelnut-spread", "10 g"]] },
-    { id: "ideal-lunch", name: "Lunch", folder: "moderate-carb-diet", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
+    { id: "ideal-lunch", name: "Lunch, Beef", folder: "moderate-carb-diet", items: [["beef-top-sirloin-cooked-costco", "120 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"], ["red-kumara-nz-steamed", "200 g"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
     { id: "ideal-dinner-shrimp", name: "Dinner, Shrimp", folder: "moderate-carb-diet", items: [["shrimp-cooked", "150 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["sb-magic-salt-original", "0.7 g"]] },
     { id: "breakfast-protein-shake-v2", name: "Breakfast Protein Shake v2", items: [["dymatize-iso100-gourmet-chocolate", "1 serving"], ["forty-thieves-almond-butter-smooth", "24 g"], ["redmond-re-lyte-lemon-lime", "1 serving"], ["so-good-almond-milk-unsweetened", "112 ml"], ["california-gold-nutrition-collagenup", "1 serving"], ["thorne-creatine", "5 g"], ["betaine-anhydrous", "3 g"], ["california-gold-nutrition-nmn", "1 serving"], ["california-gold-nutrition-omega-3-fish-oil", "1 serving"]] },
-    { id: "macadamia-10", name: "Macadamia 10", items: [["usda-2515378", "18 g"]] },
-    { id: "074883f1-c81f-430a-b8d5-1f0a10854539", name: "Dinner", folder: "moderate-carb-diet", items: [["sb-magic-salt-original", "0.7 g"], ["olivani-extra-virgin-olive-oil", "7.5 ml"], ["beef-top-sirloin-cooked-costco", "120 g"], ["farrahs-low-carb-ultra-keto-wrap", "1 serving"]] },
+    { id: "macadamia-10", name: "Macadamia Snack", items: [["usda-2515378", "18 g"]] },
+    { id: "074883f1-c81f-430a-b8d5-1f0a10854539", name: "Dinner, Beef", folder: "moderate-carb-diet", items: [["sb-magic-salt-original", "0.7 g"], ["olivani-extra-virgin-olive-oil", "15 ml"], ["beef-top-sirloin-cooked-costco", "120 g"], ["farrahs-low-carb-ultra-keto-wrap", "1 serving"]] },
     { id: "772cde72-aff6-46ee-a4ba-7ed2396f409a", name: "Hydration", folder: "moderate-carb-diet", items: [["water", "200 ml"], ["redmond-re-lyte-lemon-lime", "0.25 servings"]] },
   ],
 
   // The order of folders and meals, as their ids in one list: ["quick-lunch", "keto"]. What isn't in it comes after, by name
-  order: ["772cde72-aff6-46ee-a4ba-7ed2396f409a", "breakfast-shake-dymatize", "ideal-lunch", "074883f1-c81f-430a-b8d5-1f0a10854539"],
+  order: ["772cde72-aff6-46ee-a4ba-7ed2396f409a", "breakfast-shake-dymatize", "ideal-lunch", "choco-snack", "pre-workout", "post-workout-dymatize", "074883f1-c81f-430a-b8d5-1f0a10854539", "ideal-dinner-shrimp"],
 
   // Products tried: { id, name, brand, shop, barcode, food, again, why, note, at }. again is "no", "maybe" or "yes". why holds ids of
   // reasons with spaces between: "flavour bloated gassy other". food is a food's id. at is the day: "2026-12-30"
@@ -100,8 +102,8 @@ const MY_DATA = {
     { id: "musashi-whey-isolate-chocolate", name: "Whey Isolate, Chocolate", brand: "Musashi", food: "musashi-whey-isolate-chocolate", again: "no", why: "bloated", note: "Felt weird", at: "2026-12-30" },
   ],
 
-  // Daily targets: { kcal, protein, carbs, fat, water, pour }. pour is one tap of water, in ml
-  targets: { kcal: 1705, protein: 165, carbs: 115, fat: 65 },
+  // Daily targets: { kcal, protein, carbs, fat, fibre, sodium, water, pour }. sodium is in mg. pour is one tap of water, in ml
+  targets: { kcal: 1705, protein: 165, carbs: 115, fat: 65, fibre: 38, sodium: 2300 },
 
   // Eating categories and the reasons in Tried, in order: { id, name }. Empty means the usual ones (SLOTS in store.js, REASONS in
   // foods.js). Keep the ids of the usual ones, such as breakfast, so past days stay where they were. One made in the app

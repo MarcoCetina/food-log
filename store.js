@@ -15,7 +15,7 @@
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
      days/DATE     {date, water, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
                    water is only what was tapped. Water logged as a food is an entry, and waterIn() in foods.js adds it to the day
-     targets       {kcal, protein, carbs, fat, water, pour}        daily targets, any can be missing. pour is one tap of water
+     targets       {kcal, protein, carbs, fat, fibre, sodium, water, pour}  daily targets, any can be missing. pour is one tap of water
      tried         {list: [{id, name, brand, shop, barcode, food, again, why, note, at}]}   products you've tried. again is
                    "no", "maybe" or "yes"; why holds the ids of reasons, with spaces between; food is a food's ID
      slots         {list: [{id, name, gone}]}                      your own eating categories, in order. Nothing saved means
@@ -136,7 +136,7 @@ const BACKUP = { app: "my-food-log", version: 1 };
 // tampered backup can't put surprises in the database.
 const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])) };
 const FIELDS = {
-  targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", water: "number", pour: "number", over: "string" },
+  targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", fibre: "number", sodium: "number", water: "number", pour: "number", over: "string" },
   foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", at: "string", over: "string", gone: "boolean" },
   tried: { id: "string", name: "string", brand: "string", shop: "string", barcode: "string", food: "string", again: "string", why: "string", note: "string", at: "string", over: "string", gone: "boolean" },
   slots: { id: "string", name: "string", gone: "boolean" },

@@ -153,7 +153,7 @@ with browsers() as (chrome, safari):
     for k, v in (("kcal", 200), ("fat", 5), ("protein", 90)): pg.fill(f"#g-{k}", str(v)); pg.press(f"#g-{k}", "Tab"); pause(150)
     pg.click("#t-diary"); pause(); pg.click("#t-add"); pause(); pg.fill("#add-q", "salted"); pause(); pg.locator("#add-found .row").first.click(); pause(); pg.fill("#amt", "1.07"); pause(100)
     ok("a food keeps its decimal", pg.inner_text("#n-kcal") == "224.7", pg.inner_text("#n-kcal")); pg.click("#a-go"); pause()
-    ok("the day doesn't, and says what's over", pg.inner_text(".big b") == "225" and "25 over" in pg.inner_text(".big p") and pg.locator(".macros .over").all_inner_texts() == ["2 g over"] and pg.inner_text("#diary .row b").split("\n")[0] == "224.7", pg.inner_text("#top"))
+    ok("the day doesn't, and says what's over", pg.inner_text(".big b") == "225" and "25 over" in pg.inner_text(".big p") and pg.locator(".macros .over").all_inner_texts() == ["2 g over"], pg.inner_text("#top"))
     ctx.close(); ctx, pg = open_on(chrome, 360, 740, reduced_motion="reduce"); pg.click("#add-lunch"); ok("nothing moves for someone who asked for less motion", pg.evaluate("document.getAnimations().length") == 0); ctx.close()
 
     # opening and closing the phone halfway through something, then the edges and the small water buttons

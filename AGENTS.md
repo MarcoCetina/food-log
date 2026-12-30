@@ -49,7 +49,8 @@ with one or two plain sentences about what's different.
     in the code, the tests or the guides. Use invented examples (Acme, MegaMart). `tests/template_test.js` makes the blank copy on every
     publish, and names whatever slipped through.
 
-15. **Many at once, and no accidents.** In the Diary, the first tap only highlights a food or a meal, to read its numbers, and a second tap opens it. A tap
+15. **Many at once, and no accidents.** In the Diary, one tap highlights a meal and opens it, and the next closes it. A food is only highlighted by the
+    first tap, to read its numbers, and a second tap opens it. An open meal has no remove button of its own: hold it or swipe it. A tap
     anywhere else takes the highlight away. Holding a food chooses several: in the Diary, in a meal, and in the list while adding to a meal. In Foods,
     holding a folder or a meal chooses several: folders are removed straight away, with Undo, and their meals stay. With a meal among them it asks first. In the
     Diary, ticking a meal ticks all its foods and opens it, so some can be unticked. Swiping
@@ -62,6 +63,16 @@ with one or two plain sentences about what's different.
     Whatever is opened from a meal goes back to that meal, by the cross, a tap outside, Escape or the arrow, at the food just added (`leave()`). A tap outside
     a form does nothing, so nothing typed is lost.
     A note is written in Tried, or from a food's details in Foods, never where you log. Nothing is chosen in advance, so nothing says "Don't buy again" by mistake.
+
+16. **An idea isn't an order.** When the owner says "I like", "I think" or "maybe", or asks to analyse, compare or investigate, change nothing:
+    no code, no guide, no tests. Answer in a few plain sentences, and be honest when it's a bad idea, even if the owner likes it:
+    - the verdict: good, bad, or good with a change, and why, for how it works, how it looks and how simple the app stays
+    - the best alternative, and leaving it as it is counts as one
+    - what it costs: more taps, more clutter, or something that's lost
+    - how sure you are: what's proven, and what's only your opinion
+    - for looks, a picture made outside the project
+
+    Then wait. Build it only when the owner clearly says so, such as "do it", and only what was agreed. If it isn't clear, it's an idea.
 
 ## How the code works
 
@@ -156,12 +167,19 @@ website's data after a week unless it's opened from the home screen. Style a con
 icons and the edges of boxes 3 to 1, in both themes. Everything you tap answers to about 44 by 44 px. Nothing overlaps or is cut off.
 Use the colours at the top of `index.html`, never a new one in the middle of a style. Something with an edge can be used; a plain tinted
 box is only a message. Carrot is for the main button and the progress bars.
+The big calorie number is never stretched wide (`font-stretch`): the owner found that short and hard to read.
 Text sizes, the corner and the height of what you tap are there too (`--tiny` to `--big`, `--r`, `--tall`): use those, and `measure.js` names
 anything else. The main button is always in `foot` of `sheet()`, at the bottom and never in the middle. `sheet()` has three kinds: "page" for
 logging to a day, which is still the Diary: it keeps the purple top and the menu, and has an arrow back instead of the cross that closes a panel; "short" for a small task; and a whole sheet for a form.
+In the Diary each category is a white card (`.cat`) on a light purple page, with a plain list inside: a card for every food would be slower to read.
+A meal or a food that's alone in its category shows no numbers of its own, because the heading right above already says them.
+The top of the Diary, from the calories to the macros, is one button. It has no arrow, because the owner found it clutter. It opens fibre, sodium, sugar, saturated fat and the last
+7 days (`moreHtml()`). Anything more about a day goes in there, never on the Diary itself.
+"Expand all" and "Collapse all" above the first card are grey words, and only there when the day has two or more meals.
 What's over a target is said in words, not only with a full bar. A switch between a few choices is white with
 the chosen one filled in purple, never tinted like a box to type in. There are no lines in a list, not
 under a heading either: the owner reads a line as "this is something else". What belongs together sits close together, with more space before the next heading.
+The one exception runs down, not across: a soft line beside the foods of an open meal (`.in`), which ties them to it.
 Only a category, a folder or a heading is bold and in black (`--ink`). The name of a food or a meal, and its calories, are never bold and never black: they're
 dark grey (`--item`), because they looked like another category. The owner tried plum and found it hard to read.
 

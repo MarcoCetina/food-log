@@ -80,7 +80,7 @@ eq("a serving that is only a weight is weighed", vm.runInContext('[["300 g",300]
 
 // my-data.js: every line is checked, so a slip never reaches the phone. The message says which food and what to fix
 function wrongWith(f) {
-  const bad = [], number = ["grams", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium", "spoon"], text = ["id", "name", "brand", "shop", "serving", "barcode", "source", "odd", "opens"];
+  const bad = [], number = ["grams", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium", "spoon"], text = ["id", "name", "brand", "shop", "serving", "barcode", "source", "odd", "opens", "at"];
   for (const [k, v] of Object.entries(f)) {
     if (number.includes(k)) { if (typeof v !== "number" || !Number.isFinite(v) || v < 0) bad.push(`${k} must be a number, 0 or more, without quotes`); }
     else if (text.includes(k)) { if (typeof v !== "string") bad.push(`${k} must be text in quotes`); }
@@ -91,6 +91,7 @@ function wrongWith(f) {
   if (f.kcal == null) bad.push("kcal is missing");
   if (/\b(tbsp|tsp)\b/i.test(f.serving)) bad.push("write teaspoon or tablespoon in full");
   if (gramsIn(f.serving) != null && gramsIn(f.serving) !== f.grams) bad.push(`grams must be ${gramsIn(f.serving)}, like the serving says`);
+  if (f.at != null && !/^\d{4}-\d\d-\d\d$/.test(f.at)) bad.push("at must be a day, like \"2026-12-31\"");
   if (f.barcode && !goodBarcode(f.barcode)) bad.push("the barcode has a wrong digit");
   if (f.opens != null) {
     const unit = /^\d+(?:\.\d+)? (g|ml|servings?)$/.exec(f.opens)?.[1], size = f.liquid || /\bml\b/i.test(f.serving) ? "ml" : "g";

@@ -156,10 +156,10 @@ with chrome() as b:
     ok("half a meal halves each food", len(half) == 3 and all(e["amount"] == .5 for e in half) and half[0]["slot"] == "dinner", half)
 
     # open the group, edit one line, remove the meal, undo
-    pg.locator("[data-do=unfold]", has_text="Quick lunch").dblclick(); pause(150); shot("19-unfolded")
+    pg.locator("[data-do=unfold]", has_text="Quick lunch").click(); pause(150); shot("19-unfolded")
     pg.locator("#diary .in .row", has_text="Rice").dblclick(); pause(150); pg.fill("#amt", "2"); pg.select_option("#a-slot", "dinner"); pg.click("#a-go"); pause()
     ok("one line changed", next(e for e in day()["entries"] if e["name"] == "Rice, cooked")["amount"] == 2)
-    n = len(day()["entries"]); pg.click("[data-do=dropGroup]"); pause(); ok("meal removed", len(day()["entries"]) == n - 3); pg.click("#toast button"); pause(); ok("undo brings it back", len(day()["entries"]) == n)
+    n = len(day()["entries"]); r = pg.locator("#diary [data-do=unfold]", has_text="Quick lunch").bounding_box(); pg.mouse.move(r["x"] + 80, r["y"] + 15); pg.mouse.down(); pause(650); pg.mouse.up(); pause(); pg.click("#p-drop"); pause(); ok("meal removed", len(day()["entries"]) == n - 3); pg.click("#toast button"); pause(); ok("undo brings it back", len(day()["entries"]) == n)
 
     # water
     pg.click("#w-more"); pg.click("#w-more"); pg.click("#w-more"); pause(700); ok("three quick taps are three glasses", day()["water"] == 600, day()["water"])

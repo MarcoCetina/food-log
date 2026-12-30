@@ -20,12 +20,13 @@
    choices: at least 3 to 1 against what's on either side. --item is a food or a meal, never as dark as the category it's in. Anything with an edge can be used, and a plain tinted box is only a message. */
 :root{color-scheme:light dark;
   --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);--item:light-dark(#504956,#d3c8d6);
+  --desk:light-dark(#efe7f1,#17101a);--card:light-dark(#fff,#271b2b);--on-card:light-dark(#f5eef6,#3a2a40);
   --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
   --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);
   /* Sizes: seven for text, one corner and one height, so every screen looks like the same app. --big is for the one number a screen is about */
   --tiny:13px;--small:14px;--text:16px;--strong:18px;--title:22px;--page:32px;--big:clamp(44px,13.5vw,60px);--r:12px;--tall:48px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-@supports not (color:light-dark(red,red)){:root{--bg:#fff;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--pick:#451a4c;--here:#eadcec}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
+@supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--pick:#451a4c;--here:#eadcec}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(172px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%} /* an iPhone on its side makes some text bigger otherwise */
@@ -71,10 +72,12 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .pick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .big{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;padding-block:6px 10px}
-.big div{display:flex;align-items:baseline;gap:8px}
-.big b{font-size:var(--big);font-weight:800;font-stretch:118%;line-height:.86;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+/* The day's total is a button, and so is everything beside it down to the macros: one big place to tap. It doesn't shrink when pressed, or the tap would miss */
+.now{position:relative}.big button:not(.sec){display:flex;align-items:baseline;gap:8px;text-align:start}
+#d-more::after{content:"";position:absolute;inset:0}#d-more:active{transform:none}#d-target{position:relative;z-index:1}
+.big b{font-size:var(--big);font-weight:700;line-height:.86;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .big span{color:var(--band-mute)}
-.big p{text-align:end;font-size:var(--strong);font-weight:700;line-height:1.15}
+.big p{text-align:end;font-size:var(--strong);font-weight:600;line-height:1.15}
 .big p small{display:block;color:var(--band-mute)}
 #band .sec{border-color:#fff}
 .bar{display:block;height:10px;border-radius:5px;background:rgb(255 255 255/.2);overflow:hidden}
@@ -82,20 +85,20 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:12px}
 .macros .bar{height:5px;margin-top:6px}
 .macros dt{color:var(--band-mute);font-size:var(--small)}
-.macros dd{font-size:var(--strong);font-weight:700;line-height:1.25}
+.macros dd{font-size:var(--strong);font-weight:600;line-height:1.25}
 .macros small{color:var(--band-mute);font-size:var(--tiny)}.macros .over{display:block;padding-top:4px;color:#fff;font-weight:700}
 /* An open folding phone, or a computer: calories on the left, macros next to them */
 @media(min-width:600px){.now{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}.now .macros{padding-top:2px}}
 .water{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:8px;font-size:var(--small);border-top:1px solid rgb(255 255 255/.24)}
 .water>button{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
-.water span{flex:1}.water b{font-size:var(--text)}.water small{color:var(--band-mute);font-size:var(--tiny)}.water .i{width:18px;height:18px}
+.water span{flex:1}.water b{font-size:var(--text);font-weight:600}.water small{color:var(--band-mute);font-size:var(--tiny)}.water .i{width:18px;height:18px}
 .water .bar{height:4px;margin-top:4px}
 .pour{display:flex;align-items:center;border:1px solid rgb(255 255 255/.45);border-radius:var(--r)}
 .pour button{position:relative;width:38px;min-height:36px;display:grid;place-items:center}
 .pour button::after{content:"";position:absolute;inset:-5px 0 -5px -6px}.pour button:last-child::after{inset:-5px -6px -5px 0} /* looks small, but takes a tap 44 px wide */
 .pour label{display:flex;align-items:center;gap:3px;color:var(--band-mute);font-size:var(--tiny)}
 .pour label{min-height:44px;margin-block:-4px;cursor:text}
-.pour input{width:5ch;border:0;border-radius:8px;background:rgb(255 255 255/.14);color:#fff;font-size:var(--text);font-weight:700;text-align:center;padding:0;min-height:28px}
+.pour input{width:5ch;border:0;border-radius:8px;background:rgb(255 255 255/.14);color:#fff;font-size:var(--text);font-weight:600;text-align:center;padding:0;min-height:28px}
 .pour input::placeholder{color:#fff;opacity:1}
 
 /* Diary: one block per meal, set apart by space and a bold name */
@@ -107,22 +110,28 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .grip{color:var(--mute);cursor:grab;touch-action:none;min-height:48px}.grip svg{stroke-width:3.4}.held{position:relative;z-index:1;transition:none!important}.held .grip{cursor:grabbing;opacity:1;transform:none}.names .held .box,:is(.inmeal,.sorts) .held{box-shadow:0 6px 18px rgb(0 0 0/.28)}
 :is(.inmeal,.sorts) li:has(.grip){display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;margin-inline-start:-12px;transition:transform .15s}:is(.inmeal,.sorts) .held{background:var(--bg);border-radius:var(--r);margin-inline-end:-8px;padding-inline-end:8px}
 .cols{display:flex;justify-content:space-between;align-items:center;gap:12px}.order{display:inline-flex;align-items:center;gap:6px;font-weight:700;margin-block:-10px}.order svg{width:18px;height:18px;color:var(--mute)}.by-add{padding-inline-end:72px}
-.meal h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:var(--title);font-weight:800;padding-block:10px 8px}
+.meal h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:var(--title);font-weight:700;padding-block:10px 8px}
 .meal h2 b{font-weight:inherit;font-variant-numeric:tabular-nums}
 .meal h2+small{display:block;margin-top:-6px;padding-bottom:9px}
 /* "Dinner +": the name and the plus are one button. An empty one takes a single line, so the whole day fits on the screen */
-.cat{margin-top:0;padding-bottom:0}.cat:first-child{margin-top:12px}
-.cat h2{align-items:center;min-height:52px;padding-block:0}.cat h2+small{margin-top:-8px;padding-bottom:0}
-.put{display:inline-flex;align-items:center;gap:12px;min-height:52px;text-align:start;overflow-wrap:anywhere}
+/* Each category is a card, so it's clear at a glance where it starts and ends. Only the category: its meals and foods stay a plain list inside.
+   --desk is what the cards lie on. A card changes --bg and --field, so what's in it (a highlight, a swipe) follows by itself */
+body:has(#diary){background:var(--desk)}
+.cat{--bg:var(--card);--field:var(--on-card);background:var(--bg);border-radius:var(--r);margin:0 -8px 6px;padding:0 12px}.cat:first-child{margin-top:8px}
+/* "Expand all": quiet, and it takes a tap 44 px high without pushing the first card down that far */
+.all{position:relative;z-index:1;display:block;margin:-2px -8px -10px auto;padding:0 12px;color:var(--mute);font-size:var(--small)}
+.cat:has(.row){padding-bottom:4px}
+.cat h2{align-items:center;min-height:48px;padding-block:0}.cat h2+small{margin-top:-8px;padding-bottom:2px;pointer-events:none} /* it lies over the bottom of "Dinner +", and lets a tap there through */
+.cat .row{padding-block:4px}.cat .in .row{padding-block:3px}
+.put{display:inline-flex;align-items:center;gap:12px;min-height:48px;text-align:start;overflow-wrap:anywhere}
 .put span{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:var(--r);background:var(--field)}.put svg{width:20px;height:20px;stroke-width:2.6}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;padding:8px 0;line-height:1.3;overflow-wrap:anywhere}
 /* No lines in a list: a line under a heading made its foods look like something separate. Close together means it belongs together,
-   so foods sit right under their category. An open meal gets more space after it, to show where it ends */
-.cat>ul:has([aria-expanded=true]){padding-bottom:12px}
+   so foods sit right under their category */
 .lab+ul:not(:empty){padding-top:4px} /* room to tap "Latest first" above it */
 .row small{display:block}
-/* Tapped once in the diary: only highlighted, to read its numbers */
-#diary .row[aria-current]{background:var(--field);border-radius:var(--r);margin-inline:-12px;padding-inline:12px;width:calc(100% + 24px)}
+/* Tapped once in the diary: highlighted, to read its numbers */
+#diary .row[aria-current]{background:var(--field);border-radius:var(--r);margin-inline:-8px;padding-inline:8px;width:calc(100% + 16px)}
 /* Only a category is bold and black. A food or a meal is dark grey and never bold, and so are its calories, so it's clear what belongs to what */
 .row:not(.fold){color:var(--item)}
 .row b{font-size:var(--strong);font-weight:500;font-variant-numeric:tabular-nums;text-align:end}.row b small{font-size:var(--tiny);font-weight:400;white-space:nowrap}.pcf i{font-style:normal;font-weight:700}.pcf i+i{margin-inline-start:4px}
@@ -138,7 +147,8 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 :is(#diary,.inmeal) .row{touch-action:pan-y;transition:transform .16s}#toast{touch-action:pan-y;transition:transform .16s}
 .swiped{position:relative;overflow:clip;background:var(--bad);color:var(--bg)}.swiped .row{position:relative;z-index:1;background:var(--bg);color:var(--item);box-shadow:none;opacity:1}
 .swiped .grip{height:100%;background:var(--bg)}.swiped.right .grip{visibility:hidden}.swiped::after{content:"Remove";position:absolute;inset:0 16px 0 auto;display:grid;place-items:center;font-weight:700}.swiped.right::after{inset:0 auto 0 16px}
-.in{padding-inline-start:18px}
+/* The foods of an open meal: a soft line runs beside them from the first to the last, so it's clear which meal they belong to */
+.in{margin-inline-start:2px;padding-inline-start:10px;border-inline-start:2px solid var(--hair)}
 .tog{display:flex!important;align-items:center;gap:4px}.tog svg{width:18px;height:18px;transition:transform .16s}
 [aria-expanded=true] .tog svg{transform:rotate(180deg)}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;padding-top:12px}.set .acts{gap:12px;padding-top:0}
@@ -216,9 +226,12 @@ dialog #tabs{position:static;flex:none}
 .plus{width:64px;height:var(--tall);border-radius:var(--r);font-weight:700;background:var(--field)}
 
 /* How much, with the numbers updating as you change it */
+/* Under the day's total: fibre and the rest, then a bar for each of 7 days with its number on top, so there's nothing to work out */
+.extra div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-block:6px}.extra dd{font-weight:700;text-align:end;font-variant-numeric:tabular-nums}.extra dd small+small{display:block;color:var(--ink);font-weight:700}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;text-align:center;padding-block:6px 18px;font-size:var(--tiny);font-variant-numeric:tabular-nums}.week li{display:grid;gap:3px}.week i{border-radius:4px;background:var(--pick);min-height:2px}.week small{font-size:var(--tiny)}
 .live{display:flex;align-items:baseline;gap:8px;padding-block:6px 12px;font-size:var(--strong);font-weight:600}
 .mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-bottom:18px}.mini dt{font-size:var(--small);color:var(--mute)}.mini dd{font-weight:700;font-size:var(--strong)}
-.live b{font-size:var(--big);font-weight:800;font-stretch:118%;letter-spacing:-.03em;line-height:.9;font-variant-numeric:tabular-nums}
+.live b{font-size:var(--big);font-weight:700;letter-spacing:-.02em;line-height:.9;font-variant-numeric:tabular-nums}
 .step{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;gap:8px}
 .step button,.step input{height:64px;border-radius:var(--r);background:var(--field);border:0;display:grid;place-items:center;text-align:center}
 .step input{font-size:var(--page);font-weight:800;width:100%}

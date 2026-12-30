@@ -30,7 +30,7 @@ const HERE = /Android|iPhone/i.test(navigator.userAgent) ? "phone" : "device"; /
 const IN_SAFARI = ON_PHONE && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 
 const MACROS = [["protein", "Protein"], ["carbs", "Carbs"], ["fat", "Fat"]];
-const TARGETS = [["kcal", "Calories"], ["protein", "Protein, g"], ["carbs", "Carbs, g"], ["fat", "Fat, g"], ["water", "Water, ml"], ["pour", "One tap of water, ml"]];
+const TARGETS = [["kcal", "Calories"], ["protein", "Protein, g"], ["carbs", "Carbs, g"], ["fat", "Fat, g"], ["fibre", "Fibre, g"], ["sodium", "Sodium, mg"], ["water", "Water, ml"], ["pour", "One tap of water, ml"]];
 
 // Always 1, unless you typed your own number in the food's details.
 // It never learns from last time: having two of something once must not change the next time.
@@ -157,7 +157,7 @@ const S = {
                           // In the Foods tab: the folders and meals ticked, to remove
   peeked: new Set(),      // meals that opened because you ticked them, so you can untick some of their foods. They close again when you stop choosing
   opened: new Set(),      // meals opened up in the diary to show their foods
-  lit: "",                // the food or meal in the diary you tapped once: only highlighted, to read its numbers. A second tap opens it
+  lit: "",                // the food or meal in the diary you tapped once: highlighted, to read its numbers. A meal opens with the same tap, a food with a second one
   sure: false,            // true once the list of foods is confirmed, so "nothing saved yet" is never shown by mistake
   late: false, broken: "",
   store: null, files: null,
@@ -391,12 +391,35 @@ function topHtml() {
         <input type="date" id="d-pick" value="${S.date}" aria-label="Choose a day"></label>
       <button data-do="day" data-by="1" id="d-next" aria-label="Next day">${ICON.right}</button>
     </div>
-    <div class="now"><div><div class="big"><div><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></div>
+    <div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? whole(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></button>
       ${want.kcal ? `<p>${leftText("")}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
     ${want.kcal ? bar(eaten / want.kcal) : ""}</div>
     <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? Math.round(sum[k] || 0) - want[k] : 0; return `<div><dt>${name}</dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
     <div class="water"><button data-do="water" id="w-set">${ICON.drop}<span><b>${show(water)}</b> <small>${want.water ? `/ ${show(want.water)} ml water` : "ml water"}</small>${want.water ? bar(water / want.water) : ""}</span></button>
       <div class="pour"><button data-do="pour" data-by="-1" id="w-less" aria-label="Take away this much water">${ICON.minus}</button><label><input id="w-by" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="${want.pour || POUR}" value="${esc(S.pour)}" aria-label="How much water one tap adds, in ml">ml</label><button data-do="pour" data-by="1" id="w-more" aria-label="Add this much water">${ICON.plus}</button></div></div>`;
+}
+
+/* What opens under the day's total: what the top has no room for, and the week. week: 7 days in a row, the last one is the day you're on */
+const MORE = [["fibre", "Fibre", "g"], ["sodium", "Sodium", "mg"], ["sugar", "Sugar", "g"], ["satfat", "Saturated fat", "g"]];
+function moreHtml(week) {
+  const { entries } = S.day, sum = total(entries), want = S.targets;
+  const lines = MORE.map(([k, name, unit]) => {
+    const over = k === "sodium" && want[k] ? Math.round(sum[k]) - want[k] : 0; // more fibre than the target isn't something to point out
+    return `<div><dt>${name}</dt><dd>${entries.some((e) => e[k] != null) ? `${whole(sum[k])} ${unit}` : "–"}${want[k] ? ` <small>of ${show(want[k])} ${unit}</small>` : ""}${over > 0 ? `<small>${show(over)} ${unit} over</small>` : ""}</dd></div>`;
+  }).join("");
+  return `<dl class="extra">${lines}</dl><p><small>Only from foods whose label says it, so the real number can be higher.</small></p>${week ? weekHtml(week) : ""}`;
+}
+// Only days you logged count for the average, and today doesn't yet: half a day would pull it down
+function weekHtml(week) {
+  const days = week.map(({ date, entries }) => ({ date, sum: total(entries) })), eaten = days.filter((d) => d.sum.kcal > 0), counted = eaten.filter((d) => d.date < S.today), n = counted.length;
+  const chart = ([k, name, unit]) => {
+    const top = Math.max(S.targets[k] || 0, ...days.map((d) => d.sum[k]), 1);
+    return `<div class="cols"><b>${name}</b>${n ? `<span><b>${whole(counted.reduce((all, d) => all + d.sum[k], 0) / n)}${unit}</b> <small>a day${S.targets[k] ? `, target ${show(S.targets[k])}${unit}` : ""}</small></span>` : ""}</div>
+      <ol class="week">${days.map((d) => `<li>${d.sum.kcal > 0 ? `<span>${whole(d.sum[k])}</span><i style="height:${Math.round((64 * d.sum[k]) / top)}px"></i>` : "<span>–</span>"}<small>${toDate(d.date).toLocaleDateString("en-NZ", { weekday: "short" })}</small></li>`).join("")}</ol>`;
+  };
+  return `<h3 class="lab">${S.date === S.today ? "Last 7 days" : `7 days, up to ${toDate(S.date).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}`}</h3>
+    ${[["kcal", "Calories", ""], ["protein", "Protein", " g"]].map(chart).join("")}
+    <p><small>${n ? `The average counts the ${n === 1 ? "one day" : `${n} days`} you logged${eaten.length > n ? ", not today" : ""}.` : "The average starts after your first whole day."}</small></p>`;
 }
 
 // The first thing a new person sees: how to save a first food, or bring back a backup
@@ -426,21 +449,25 @@ function diaryHtml() {
   // while choosing, a tap ticks a row instead of opening it. A meal with only some of its foods ticked is "mixed"
   const ticks = (list, usual) => { const n = S.picked && list.filter((e) => S.picked.has(e.id)).length; return S.picked ? `data-do="pick" aria-pressed="${n === list.length ? "true" : n ? "mixed" : "false"}"` : `data-do="${usual}"`; };
   const lit = (id) => (S.lit === id ? ' aria-current="true"' : "");
-  const row = (e) => `<li><button class="row" id="e-${esc(e.id)}" ${ticks([e], "entry")}${lit(e.id)} data-id="${esc(e.id)}"><span>${esc(e.name)}<small>${esc([e.brand, amountText(e)].filter(Boolean).join(" · "))}</small></span><b>${show(total([e]).kcal)}${macroShort(sumOf(e))}</b></button></li>`;
+  // alone: the only thing in its category, whose heading already says its numbers. Saying them twice made the day harder to read
+  const row = (e, alone) => `<li><button class="row" id="e-${esc(e.id)}" ${ticks([e], "entry")}${lit(e.id)} data-id="${esc(e.id)}"><span>${esc(e.name)}<small>${esc([e.brand, amountText(e)].filter(Boolean).join(" · "))}</small></span>${alone === true ? "" : `<b>${show(total([e]).kcal)}${macroShort(sumOf(e))}</b>`}</button></li>`;
   // foods added as one meal sit under its name, closed until you tap it
-  const group = (id, list) => {
+  const group = (id, list, alone) => {
     const open = S.opened.has(id) || S.peeked.has(id);
-    return `<li><button class="row" id="o-${esc(id)}" ${ticks(list, "unfold")}${lit(id)} data-id="${esc(id)}" aria-expanded="${open}"><span>${esc(list[0].groupName)}<small class="tog">${plural(list.length, "food")}${ICON.down}</small></span><b>${show(total(list).kcal)}${macroShort(total(list))}</b></button>
-      ${open ? `<ul class="in">${list.map(row).join("")}${S.picked ? "" : `<li><button class="txt bad" data-do="dropGroup" data-id="${esc(id)}">Remove this meal</button></li>`}</ul>` : ""}</li>`;
+    return `<li><button class="row" id="o-${esc(id)}" ${ticks(list, "unfold")}${lit(id)} data-id="${esc(id)}" aria-expanded="${open}"><span>${esc(list[0].groupName)}<small class="tog">${plural(list.length, "food")}${ICON.down}</small></span>${alone ? "" : `<b>${show(total(list).kcal)}${macroShort(total(list))}</b>`}</button>
+      ${open ? `<ul class="in">${list.map(row).join("")}</ul>` : ""}</li>`;
   };
   const first = S.sure && !S.own && !S.meals.length && !S.day.entries.length;
+  // one tap for all the meals of the day. With a single meal, tapping that one does the same
+  const meals = mealsToday(), all = S.picked || meals.length < 2 ? "" : `<button class="all" id="d-all" data-do="allMeals">${meals.every((id) => S.opened.has(id)) ? "Collapse all" : "Expand all"}</button>`;
   // a removed category is still shown on the days that used it
-  return (first ? helloHtml() : "") + S.slots.filter((s) => !s.gone || S.day.entries.some((e) => e.slot === s.id)).map(({ id, name, gone }) => {
+  return (first ? helloHtml() : "") + all + S.slots.filter((s) => !s.gone || S.day.entries.some((e) => e.slot === s.id)).map(({ id, name, gone }) => {
     const list = S.day.entries.filter((e) => slotOf(e) === id), groups = Map.groupBy ? Map.groupBy(list, (e) => e.group || e.id) : grouped(list);
     return `<section class="meal cat"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name)}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${whole(total(list).kcal)}</b>` : ""}</h2>${list.length ? macroShort(total(list)) : ""}
-      <ul>${[...groups].map(([key, items]) => (items[0].group ? group(key, items) : row(items[0]))).join("")}</ul></section>`;
+      <ul>${[...groups].map(([key, items]) => (items[0].group ? group(key, items, groups.size === 1) : row(items[0], groups.size === 1))).join("")}</ul></section>`;
   }).join("") + nudgeHtml();
 }
+const mealsToday = () => [...new Set(S.day.entries.map((e) => e.group).filter(Boolean))];
 // The same as Map.groupBy, for phones that don't have it yet
 function grouped(list) { const m = new Map(); for (const e of list) { const k = e.group || e.id; m.set(k, [...(m.get(k) || []), e]); } return m; }
 
@@ -496,7 +523,7 @@ function mealsHtml(pre, rows) {
 }
 
 const settingsHtml = () => `<div class="set">
-  <section class="meal"><h2>Daily targets</h2><p>Leave a box empty for no target.</p><div class="goals">${TARGETS.map(([k, label]) => `${k === "water" ? '<div class="sum" id="g-sum" role="status"></div>' : ""}<label class="f">${label}<input id="g-${k}" inputmode="decimal" autocomplete="off"${k === "pour" ? ` placeholder="${POUR}"` : ""}></label>`).join("")}</div></section>
+  <section class="meal"><h2>Daily targets</h2><p>Leave a box empty for no target.</p><div class="goals">${TARGETS.map(([k, label]) => `${k === "fibre" ? '<div class="sum" id="g-sum" role="status"></div>' : ""}<label class="f">${label}<input id="g-${k}" inputmode="decimal" autocomplete="off"${k === "pour" ? ` placeholder="${POUR}"` : ""}></label>`).join("")}</div></section>
   <section class="meal"><h2>Eating categories</h2><div id="slots-box"></div></section>
   <section class="meal"><h2>Swipe to remove</h2><label class="f" style="padding:0">Swipe a food in your diary or in a meal<select id="g-swipe"><option value="left">Right to left</option><option value="right">Left to right</option><option value="both">Both ways</option><option value="off">Off</option></select></label></section>
   <section class="meal"><h2>Your data</h2><div id="data-box"></div></section>
@@ -1197,7 +1224,7 @@ async function openBackup() {
   const mine = flow, backup = await makeBackup(S.store, true).catch(() => null);
   if (flow !== mine) return;
   if (!backup) return closeSheet(), toast("Your log couldn't be read just now. Try again.");
-  const text = backupText(backup), name = `food-log-backup-${S.today}`;
+  const text = backupText(backup), name = `${S.today} Food log backup`; // the date first, so files sort by day
   const file = new File([text], `${name}.txt`, { type: "text/plain" }); // phones refuse to share a .json file, so it goes as .txt
   Object.assign(flow, { text, file, filename: `${name}.json` });
   sheet("Save a backup", `<p>One file with everything: ${contents(backup)}. Keep it somewhere other than this ${HERE}, such as Google Drive.${S.ai && ON_PHONE ? " It doesn't include your AI key." : ""}</p>
@@ -1259,7 +1286,9 @@ const act = {
     draw();
   },
   showMore() { limit += 100; draw(); },
-  unfold(el) { const { id } = el.dataset; if (S.lit !== id) S.lit = id; else if (!S.opened.delete(id)) S.opened.add(id); draw(); },
+  allMeals() { const meals = mealsToday(), shut = meals.every((id) => S.opened.has(id)); for (const id of meals) if (shut) S.opened.delete(id); else S.opened.add(id); S.lit = ""; draw(); },
+  // one tap highlights a meal and opens it, the next one closes it
+  unfold(el) { const { id } = el.dataset, shut = S.opened.delete(id); if (!shut) S.opened.add(id); S.lit = shut ? "" : id; draw(); },
 
   // the suggested calories are used only when you ask for them
   useSum() {
@@ -1273,6 +1302,15 @@ const act = {
     const date = S.date, by = Number(el.dataset.by) * (num(S.pour) || S.targets.pour || POUR);
     if (by < 0 && !S.day?.water && waterIn(S.day?.entries || [])) return toast("That water is in what you logged. Change it there.");
     changeDay(date, (day) => { day.water = Math.max(0, day.water + by); });
+  },
+  // the day's total opens what there's no room for at the top
+  async dayMore() {
+    const { date } = S, dates = [6, 5, 4, 3, 2, 1, 0].map((back) => shiftDay(date, -back));
+    if (!S.day) return;
+    const week = await Promise.all(dates.map(async (d) => ({ date: d, entries: (await S.store.day(d)).entries }))).catch(() => null);
+    if (S.date !== date || !S.day || $("sheet").open) return; // you went on to something else meanwhile
+    screen();
+    sheet(`${dayName()}, ${toDate(date).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}`, moreHtml(week), "", null, "short");
   },
   water() {
     screen();
@@ -1375,6 +1413,7 @@ const act = {
       }),
     });
   },
+  // a whole meal: by swiping it. Holding it ticks all its foods, and Remove takes them away as well
   dropGroup(el) { const list = S.day.entries.filter((e) => e.group === el.dataset.id); dropEntries(S.date, list, list[0].groupName); },
 
   // the food form
@@ -1667,7 +1706,7 @@ const act = {
     try { await S.files.save({ filename: flow.filename, data: flow.text }); backedUp(); closeSheet(); toast("Backup saved"); } catch (e) { if (e?.code !== "declined") toast("The file can't be saved here. Copy it as text instead."); }
   },
   async backupSend() {
-    try { await navigator.share({ files: [flow.file], title: "Food log backup" }); backedUp(); closeSheet(); toast("Backup sent"); } catch (e) { if (e?.name !== "AbortError") toast("That didn't send. Save it as a file instead."); }
+    try { await navigator.share({ files: [flow.file], title: flow.filename.replace(/\.json$/, "") }); backedUp(); closeSheet(); toast("Backup sent"); } catch (e) { if (e?.name !== "AbortError") toast("That didn't send. Save it as a file instead."); }
   },
   async backupCopy() {
     try { await navigator.clipboard.writeText(flow.text); $("b-copy").textContent = "Copied"; } catch {
