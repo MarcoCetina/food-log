@@ -108,6 +108,7 @@ There is one way of working: change it, look at it, publish it. No dev or previe
   GitHub then runs all five tests and publishes only if they pass, so there's no need to run the browser tests first. Wait
   for that run (`gh run watch`, or the Actions page) before saying it's live. If it fails, the phone keeps the version it
   has: fix it and push again. Never force-push.
+  Only when the owner asks to skip the tests: `gh workflow run check-and-publish.yml -f skip_tests=true`, after pushing.
 - **Undo:** when the owner says "undo", `git revert` the last published change and publish that.
 - Start each session with `git pull`, because changes also come from the phone and from the other AI.
 
