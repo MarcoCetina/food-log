@@ -489,8 +489,10 @@ function mealsHtml(pre, rows) {
   const count = (f) => S.meals.filter((m) => isInside(m.folder, f.id)).length;
   const crumbs = here ? `<nav class="path" aria-label="Folder"><button data-do="folder" data-id="" id="${pre}-top">All meals</button>${path.map((f) => `${ICON.right}<button data-do="folder" data-id="${esc(f.id)}" id="${pre}-at-${esc(f.id)}"${f.id === here ? ' aria-current="true"' : ""}>${esc(f.name)}</button>`).join("")}</nav>` : "";
   return `${crumbs}<ul class="${here ? "" : "first"}${sorts ? " sorts" : ""}">${folders.map((f) => `<li>${sorts && !picked && folders.length > 1 ? gripHtml(`l-grip-${esc(f.id)}`, esc(f.name), `data-saved="${esc(f.id)}"`) : ""}<button class="row fold" id="${pre}-f-${esc(f.id)}" ${picked ? `data-do="pickSaved" aria-pressed="${picked.has(f.id)}"` : 'data-do="folder"'} data-id="${esc(f.id)}">${ICON.folder}<span><strong>${esc(f.name)}</strong><small>${plural(count(f), "meal")}</small></span>${picked ? "" : ICON.right}</button></li>`).join("")}</ul>
-    ${meals.length ? headed("Meals", pre === "a") + rows(meals.map((m) => ({ ...m, folder: undefined }))) : folders.length ? "" : `<p class="note">${here ? "This folder is empty." : "Group foods you eat together under your own name, such as “Quick lunch” or “Wednesday lunch”. Folders are optional."}</p>`}
-    ${!sorts || picked ? "" : `<div class="acts"><button class="txt" data-do="newFolder" id="${pre}-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="${pre}-editfolder">Edit this folder</button>` : ""}</div>`}`;
+    ${meals.length || folders.length ? "" : `<p class="note">${here ? "This folder is empty." : "Group foods you eat together under your own name, such as “Quick lunch” or “Wednesday lunch”. Folders are optional."}</p>`}
+    ${!sorts || picked ? "" : `<div class="acts"><button class="txt" data-do="newFolder" id="l-newfolder">Create folder</button>${here ? `<button class="txt" data-do="editFolder" id="l-editfolder">Edit this folder</button>` : ""}</div>`}
+    ${meals.length ? headed("Meals", pre === "a") + rows(meals.map((m) => ({ ...m, folder: undefined }))) : ""}
+    ${!sorts || picked ? "" : `<div class="acts"><button class="txt" data-do="newMeal" id="l-newmeal">Create meal</button></div>`}`; // each Create is at the end of its own list
 }
 
 const settingsHtml = () => `<div class="set">
