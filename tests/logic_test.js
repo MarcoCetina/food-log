@@ -121,6 +121,20 @@ eq("foods in my-data.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f
 eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [precise(total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal), f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
 // Everything that's kept can be changed in the app, without an AI. Added a field? Put it on its screen too. Only what the app fills in by itself is listed here
 const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), code = (name) => { const from = app.indexOf(`function ${name}(`); return app.slice(from, app.indexOf("\n}\n", from)); };
+eq("app.js has no slip that stops it from starting", (() => { try { new vm.Script(app); return ""; } catch (e) { return e.message; } })(), "");
+// a finger that goes sideways: [what, px across, px down, ms, which finger]. Gives back what the row heard
+const source = (name) => code(name) + "\n}";
+function follow(ways, points, start) {
+  const listening = {}, heard = [], page = { addEventListener: (name, run, { signal }) => (listening[name] ||= []).push((m) => signal.aborted || run(m)) };
+  new Function("document", "notATap", `${source("sideways")}\nreturn sideways;`)(page, () => {})({ pointerId: 1, clientX: 200, clientY: 100 }, ways, { start, move: (by) => heard.push(by), end: (...how) => heard.push(how) });
+  for (const [name, x, y, timeStamp, pointerId = 1] of points) for (const run of listening["pointer" + name] || []) run({ clientX: 200 + x, clientY: 100 + y, timeStamp, pointerId });
+  return heard;
+}
+eq("a swipe follows every step of the finger, and hears its speed", follow("left", [["move", -5, 0, 0], ["move", -20, 2, 10], ["move", -60, 3, 26], ["up", -60, 3, 30], ["move", -90, 3, 40]]), [-20, -60, [-60, -2.5]]);
+eq("a finger that rested first has no speed", follow("both", [["move", 20, 0, 0], ["move", 60, 0, 16], ["up", 60, 0, 300]]), [20, 60, [60, 0]]);
+eq("scrolling, the other way and a row that's being chosen aren't swipes", [follow("left", [["move", -12, 30, 0], ["move", -80, 30, 16], ["up", -80, 30, 20]]), follow("left", [["move", 40, 0, 0], ["move", -80, 0, 16]]), follow("left", [["move", -40, 0, 0], ["up", -40, 0, 9]], () => false)], [[], [], []]);
+eq("past the start it stays at home, and another finger changes nothing", follow("left", [["move", -30, 0, 0], ["move", 25, 0, 16], ["up", 0, 0, 20, 2], ["move", -120, 0, 200], ["up", -120, 0, 300]]), [-30, 0, -120, [-120, 0]]);
+eq("a swipe the browser takes over goes home", [follow("left", [["move", -120, 0, 0], ["cancel", 0, 0, 5]]), follow("left", [["move", -120, 0, 0], ["down", 0, 0, 5], ["up", 0, 0, 9]])], [[-120, [0, 0]], [-120, [0, 0]]]);
 const box = (form, start) => (k) => new RegExp(`\\b(text|number)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
 const SCREENS = {
   foods: { by: ["id", "used", "at", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
@@ -308,6 +322,21 @@ const memory = (start) => {
   now = await makeBackup(s);
   const plain = (b) => JSON.parse(JSON.stringify({ ...b, saved: "", foods: [...b.foods].sort((x, y) => x.id.localeCompare(y.id)) }));
   eq("and back again", plain(now), plain(before));
+
+  // swiping two foods off and Undo straight after, on a phone that's slow to save and hasn't told the screen about any of it yet
+  const swiping = (works) => {
+    const kept = {}, messages = [], coming = new Map(), date = "2026-12-28", S = { date, day: { date, water: 0, sure: true, entries: ["a", "b", "c", "d"].map((id) => entry(id, id)) } };
+    S.store = { put: (kind, id, doc) => new Promise((done, no) => setTimeout(() => (works() ? done((kept.ids = doc.entries.map((e) => e.id))) : no(new Error("full"))), 4)) };
+    const drop = new Function("S", "toast", "coming", "going", "draw", "$", "SAVE_ERRORS", "SAVE_FAILED", "freeze", "drop", `const queue = {}; async ${source("save")}\n${source("changeDay")}\n${source("dropEntries")}\nreturn dropEntries;`)(S, (text, label, undo) => messages.push([text, undo]), coming, new Map(), () => {}, () => null, {}, "not saved", () => {}, () => {});
+    return { S, kept, messages, coming, off: (id) => drop(date, S.day.entries.filter((e) => e.id === id), id, -1), ids: () => S.day.entries.map((e) => e.id) };
+  };
+  let day = swiping(() => true), first = day.off("b"), second = day.off("c");
+  await day.messages[1][1]();
+  eq("two quick swipes and Undo: only the last is back, once and in its place", [await first, await second, day.kept.ids, day.ids(), day.coming.get("e-c"), day.coming.has("e-b")], [true, true, ["a", "c", "d"], ["a", "c", "d"], -1, false]);
+  let full = false; day = swiping(() => !full); full = true;
+  eq("one that couldn't be saved is still there, and it says so", [await day.off("b"), day.ids(), day.messages.at(-1)[0]], [false, ["a", "b", "c", "d"], "not saved"]);
+  await day.messages[0][1](); full = false; await day.messages[0][1]();
+  eq("Undo after that doesn't add it twice", day.ids(), ["a", "b", "c", "d"]);
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

@@ -22,11 +22,11 @@
   --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);--item:light-dark(#504956,#d3c8d6);
   --desk:light-dark(#efe7f1,#17101a);--card:light-dark(#fff,#271b2b);--on-card:light-dark(#f5eef6,#3a2a40);
   --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
-  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);--today:light-dark(#842796,#db98e8); /* --today is only for the word Today in the calendar, so it isn't taken for a month's name */
+  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--bad-soft:light-dark(#f2cdc5,#5a2b27);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);--today:light-dark(#842796,#db98e8); /* --today is only for the word Today in the calendar, so it isn't taken for a month's name */
   /* Sizes: seven for text, one corner and one height, so every screen looks like the same app. --big is for the one number a screen is about */
   --tiny:13px;--small:14px;--text:16px;--strong:18px;--title:22px;--page:32px;--big:clamp(44px,13.5vw,60px);--r:12px;--tall:48px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-@supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--pick:#451a4c;--here:#eadcec;--today:#842796}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
+@supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--bad-soft:#f2cdc5;--pick:#451a4c;--here:#eadcec;--today:#842796}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(172px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:52px} /* an iPhone on its side makes some text bigger otherwise. The padding keeps clear of the small line */
@@ -61,9 +61,11 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 
 /* Header: the day and its running total */
 #band{background:var(--band);color:#fff;padding-block:calc(4px + env(safe-area-inset-top,0px)) 12px;--ring:var(--acc)}
-#band h1{font-size:var(--page);font-weight:800;line-height:1.05;padding-top:14px}#band .titled+p{padding-block:2px 4px}
-.titled{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:6px}#band .titled h1{padding-top:0}
-.titled button{flex:none;min-height:var(--tall);padding:0 16px;border-radius:var(--r);background:#fff;color:var(--band);font-weight:700}
+#band h1{font-size:var(--page);font-weight:800;line-height:1.05;padding-top:14px}
+/* Foods and Tried: the title over a short line, and the button halfway beside both. Without room for the two, as with very large text, the button goes under them */
+.titled{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-block:5px 3px}#band .titled h1{padding-top:0}
+.titled>div{flex:1 1 9em}.titled p{margin-top:4px}
+.titled button{flex:none;max-width:100%;min-height:var(--tall);padding:0 16px;border-radius:var(--r);background:#fff;color:var(--band);font-weight:700}
 .date{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;margin-inline:-10px}
 .date>button:not(.pick){flex:none;width:48px;display:grid;place-items:center}
 .pick{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:0 8px;min-height:44px;padding-inline:4px;line-height:1.2}
@@ -128,7 +130,7 @@ body:has(#diary){background:var(--desk)}
 .cat{--bg:var(--card);--field:var(--on-card);background:var(--bg);border-radius:var(--r);margin:0 -8px 6px;padding:0 12px}.cat:first-child{margin-top:8px}
 /* "Expand all": quiet, and it takes a tap 44 px high without pushing the first card down that far */
 .all{position:relative;z-index:1;display:block;margin:-2px -8px -10px auto;padding:0 12px;color:var(--mute);font-size:var(--small)}
-.cat:has(.row){padding-bottom:4px}
+.cat:has(>ul>li:not(.going)){padding-bottom:4px}
 .cat h2{align-items:center;min-height:48px;padding-block:0}.cat h2+small{margin-top:-8px;padding-bottom:2px;pointer-events:none} /* it lies over the bottom of "Dinner +", and lets a tap there through */
 .cat .row{padding-block:4px}.cat .in .row{padding-block:3px}
 .put{display:inline-flex;align-items:center;gap:12px;min-height:48px;text-align:start;overflow-wrap:anywhere}
@@ -151,10 +153,16 @@ body:has(#diary){background:var(--desk)}
 .row[aria-pressed]::before{content:"";width:24px;height:24px;border-radius:50%;border:2px solid var(--mute)}
 .row[aria-pressed=mixed]::before{content:"–";display:grid;place-items:center;border-color:var(--ink);font-weight:800;line-height:1}
 .row[aria-pressed=true]::before{content:"✓";display:grid;place-items:center;border-color:var(--ink);background:var(--ink);color:var(--bg);font-size:var(--small);font-weight:800;line-height:1}
-/* Swiping a food away shows what will happen under it */
-:is(#diary,.inmeal) .row{touch-action:pan-y;transition:transform .16s}#toast{touch-action:pan-y;transition:transform .16s}
-.swiped{position:relative;overflow:clip;background:var(--bad);color:var(--bg)}.swiped .row{position:relative;z-index:1;background:var(--bg);color:var(--item);box-shadow:none;opacity:1}
-.swiped .grip{height:100%;background:var(--bg)}.swiped.right .grip{visibility:hidden}.swiped::after{content:"Remove";position:absolute;inset:0 16px 0 auto;display:grid;place-items:center;font-weight:700}.swiped.right::after{inset:0 auto 0 16px}
+/* Swiping a food away shows what will happen under it: soft red with a small bin, then deep red with a bigger one and the word once letting go removes it (.ready).
+   Everything in the row moves as one, so an open meal takes its foods along, and nothing slows it down behind the finger. The bin is beside the name, also when what's open is
+   long, and fits in the shortest swipe that removes something on a closed folding phone. .going is on its way out and .coming is brought back by Undo: see "Rows that leave" in app.js */
+:is(#diary,.inmeal) .row{touch-action:pan-y}#toast{touch-action:pan-y;transition:transform .16s}
+.swiped{position:relative;overflow:clip;margin-inline:-8px;padding-inline:8px;border-radius:var(--r);background:var(--bad-soft);color:var(--bad)}.swiped:has(>.grip){margin-inline-start:-12px;padding-inline-start:0}
+:is(#diary,.inmeal) .swiped{transition:background-color .12s,color .12s}.swiped.ready{background:var(--bad);color:var(--bg)}
+.swiped>:not(.bin){position:relative;z-index:1;align-self:stretch;background:var(--bg);box-shadow:-10px 0 var(--bg),8px 0 var(--bg);transition:none}
+.bin{position:absolute;inset:0 0 auto auto;width:72px;height:min(100%,72px);display:grid;place-content:center;justify-items:center;gap:1px;font-size:var(--tiny);font-weight:700;line-height:1.1}.right>.bin{inset:0 auto auto 0}
+.bin svg{transform:translateY(8px) scale(.8);transition:transform .12s}.bin i{font-style:normal;opacity:0;transition:opacity .12s}.ready>.bin svg{transform:none}.ready>.bin i{opacity:1}
+.going,.coming{overflow:clip}.going{pointer-events:none}
 /* The foods of an open meal: a soft line runs beside them from the first to the last, so it's clear which meal they belong to */
 .in{margin-inline-start:2px;padding-inline-start:10px;border-inline-start:2px solid var(--hair)}
 .tog{display:flex!important;align-items:center;gap:4px}.tog svg{width:18px;height:18px;transition:transform .16s}
@@ -198,16 +206,21 @@ dialog.short{height:fit-content;max-height:100%;margin-block:auto 0;border-radiu
 @media(min-width:700px){dialog.short{margin-block:auto;border-radius:18px}}
 /* The calendar. A filled circle is a day with food, a ring is the day you're on, and today says Today.
    A month's name stays on top while its weeks go under it. It's as tall as a week,
-   the list is a whole number of them (--rows) and it only stops between two: so a circle is never cut in half */
-.cal{--week:56px}.cal .sh{border:0;padding-bottom:0}.cal .sb{padding:0;overflow:hidden}
+   the list opens on a whole number of them (--rows), so no circle is cut in half then. It scrolls freely: stopping only between weeks felt clunky
+   to the owner. A week fades softly under the month's name and at the bottom: --end, the space under the last week */
+.cal{--week:56px;--end:16px;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+/* It floats in the middle, where a finger lands best. The other panels come up from the bottom */
+dialog.cal{left:var(--l);right:var(--r);width:min(560px,calc(100% - 32px - var(--l) - var(--r)));margin:auto;padding:0;border-radius:18px}
+.cal .sh{border:0;padding-bottom:0}#sheet.cal .sb{position:relative;padding:0;overflow:hidden}.cal .sb::after{content:"";position:absolute;inset:auto 0 0;height:var(--end);background:linear-gradient(transparent,var(--bg) 5px);pointer-events:none}
 .cal h2{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #c-date{display:flex;align-items:center;gap:10px;width:auto;white-space:nowrap}#c-date svg{width:20px;height:20px;color:var(--mute)}
 #c-type{width:168px;min-height:44px;margin-inline-start:-10px;padding:0 9px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);font-weight:700}#c-type:focus{border-color:var(--pick);box-shadow:0 0 0 1px var(--pick);outline:0} /* purple: the owner reads orange here as a warning */
 #c-today{width:auto;min-height:44px;padding:0 14px;border-radius:var(--r);background:var(--field);font-size:var(--text);font-weight:700}
 .cal .err{padding:0 16px 6px}
 .wk,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}.wk{padding:2px 8px 4px;color:var(--mute);font-size:var(--tiny)}
-#c-list{height:448px;height:max(var(--week),min(var(--rows,8)*var(--week),round(down,var(--shown,100dvh) - 122px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px),var(--week))));overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding-top:var(--week);padding:0 8px}
-#c-list h3{position:sticky;top:0;z-index:1;background:var(--bg);height:var(--week);display:flex;align-items:flex-end;padding:0 10px 8px;font-size:var(--strong);font-weight:700}#c-list .mon{scroll-snap-align:start}
+#c-list{height:408px;height:calc(var(--end) + max(var(--week),min(var(--rows,7)*var(--week),round(down,var(--shown,100dvh) - 130px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px),var(--week)))));overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:var(--week);padding:0 8px var(--end)}
+#c-list h3{position:sticky;top:0;z-index:1;background:linear-gradient(var(--bg) calc(100% - 10px),transparent);height:var(--week);display:flex;align-items:flex-end;padding:0 10px 8px;font-size:var(--strong);font-weight:700}
+@media(max-width:350px){dialog.cal{width:calc(100% - 8px)}.cal .wk,.cal #c-list{padding-inline:2px}} /* so a day is still wide enough to tap */
 .days>*{height:var(--week)}.days button{display:grid;justify-items:center;align-content:start;grid-template-rows:43px 12px}
 .days span{display:grid;place-items:center;width:32px;height:32px;margin:5px;border-radius:18px;font-variant-numeric:tabular-nums}
 .days small{font-size:var(--tiny);line-height:12px;font-weight:700;color:var(--today)}

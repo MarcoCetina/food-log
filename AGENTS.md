@@ -179,9 +179,12 @@ The top of the Diary is one button, except Protein, Carbs and Fat. None has an a
 those two, never on the Diary itself.
 While the Diary scrolls, a small line stays on top (`small()`): the day and its calories come when the big number has gone, and the macros when the big ones have. So nothing is there twice,
 and there's always a total. It never shows a year, which has no room on a closed Fold.
-The calendar is the app's own (`calendarHtml()`), because the phone's filled the day you chose, and the owner read that as "I logged food". Filled now means food, a ring is the day you're on, and
+The calendar is the only panel that floats in the middle of a phone: the owner preferred it there, and a finger lands best there. It's the app's own (`calendarHtml()`), because the phone's filled the day you chose, and the owner read that as "I logged food". Filled now means food, a ring is the day you're on, and
 today says Today, the one word in a brighter purple (`--today`), because in black it looked like a month's name. No tick, which marks a wrong answer in Japanese schools, no explanation under it, and no orange, which the owner reads as a warning. The date on top can be typed. The month's name stays
-on top, and nothing is ever cut in half: a month's name is as tall as a week, and the list stops only between weeks.
+on top, and no circle is cut in half when it opens: a month's name is as tall as a week. It scrolls freely, because stopping only between weeks (scroll snap) felt clunky on the phone.
+Swiping a row off shows a small bin on soft red, then "Remove" on deep red once letting go removes it (`swipeRow()`). Only how far it went decides, never how fast. It's saved as gone straight away: what still
+moves is only for show, and Undo brings it back from the same side (`redraw()`).
+The top of Foods and Tried has a title over one short line, with the white button halfway beside both (`titled()`).
 "Expand all" and "Collapse all" above the first card are grey words, and only there when the day has two or more meals.
 What's over a target is said in words, not only with a full bar. A switch between a few choices is white with
 the chosen one filled in purple, never tinted like a box to type in. There are no lines in a list, not

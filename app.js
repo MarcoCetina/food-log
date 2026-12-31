@@ -140,6 +140,7 @@ const ICON = {
   search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
   folder: svg('<path d="M3 6h6l2 2.5h10V19H3z"/>'),
   drop: svg('<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'),
+  bin: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
 };
 
 /* ---------- What the page knows right now ---------- */
@@ -273,6 +274,7 @@ function changeDay(date, change) {
     const day = structuredClone(ready ? { entries: S.day.entries, water: S.day.water } : await S.store.day(date));
     change(day);
     await S.store.put("days", date, { date, ...day });
+    if (S.day?.date === date) S.day = { ...S.day, ...day }; // the next one waiting starts from this, even before the store has told the screen. An Undo straight after a removal would bring back the day from before both
   }));
   return queue[date];
 }
@@ -335,7 +337,9 @@ function draw() {
   }
   paint($("top"), topHtml()); // after the page, because its button depends on what the page shows
   if (S.picked) S.lit = ""; else S.peeked.clear();
-  if (S.tab === "diary") paint($("diary"), diaryHtml());
+  if (S.tab !== "diary") coming.clear();
+  else if ([...held].some((li) => $("diary").contains(li))) late = true; // never under a finger that's swiping: it's drawn once the row is let go
+  else { const waited = late; late = false; redraw($("diary"), () => paint($("diary"), diaryHtml()), waited); }
   const n = S.picked?.size;
   document.body.classList.toggle("picking", !!S.picked);
   paint($("picks"), S.picked ? `<button data-do="unpick" aria-label="Stop choosing">${ICON.cross}</button><span role="status">${n ? `${n} <i>chosen</i>` : "Tap the foods you want"}</span>${n && S.tab === "foods" ? `<button class="txt bad" data-do="dropSaved" id="p-drop">${S.meals.some((m) => S.picked.has(m.id)) ? "Delete" : "Remove"}</button>` : n ? `<button class="txt bad" data-do="dropPicked" id="p-drop">Remove</button><button class="pri" data-do="keepPicked" id="p-save">Save as meal</button>` : ""}` : "");
@@ -379,7 +383,7 @@ function saveTargets() {
 const bar = (part) => `<span class="bar"><i style="width:${Math.min(100, Math.max(0, part * 100)).toFixed(1)}%"></i></span>`;
 const POUR = 200; // ml of water that one tap adds or takes away. Settings can change it, and so can the box between the buttons, for now
 // A page's title, with the button that makes something for its list beside it: far from + Log, because it isn't about what you ate
-const titled = (title, about, job, words) => `<div class="titled"><h1>${title}</h1><button data-do="${job}" id="top-add">${words}</button></div><p>${about}</p>`;
+const titled = (title, about, job, words) => `<div class="titled"><div><h1>${title}</h1><p>${about}</p></div><button data-do="${job}" id="top-add">${words}</button></div>`;
 const dayName = () => ({ [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" })[S.date] || toDate(S.date).toLocaleDateString("en-NZ", { weekday: "long" });
 const daily = (opts) => { const f = new Intl.DateTimeFormat("en-NZ", opts); return (date) => f.format(toDate(date)).replace(",", ""); }; // "Tue 22 Dec", without the comma
 const eatenNow = () => total(S.day?.entries || []).kcal;
@@ -387,9 +391,9 @@ const eatenNow = () => total(S.day?.entries || []).kcal;
 function leftText(unit = " calories") { const left = S.targets.kcal - round(eatenNow()); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
 function topHtml() {
   if (S.tab === "settings") return "<h1>Settings</h1>";
-  if (S.tab === "tried") return titled("Tried", "What you've tried, and whether to buy it again.", "newTried", "Add note");
+  if (S.tab === "tried") return titled("Tried", "Would you buy it again?", "newTried", "Add note");
   // a meal or a food, whichever the switch shows. A search that finds nothing is about a food
-  if (S.tab === "foods") return titled("Foods", "Your list. Nothing counts until you log it.", ...(S.kind === "meal" && !$("lib-q")?.value.trim() ? ["newMeal", "Create meal"] : ["newFood", "Create food"]));
+  if (S.tab === "foods") return titled("Foods", "Save and organise.", ...(S.kind === "meal" && !$("lib-q")?.value.trim() ? ["newMeal", "Create meal"] : ["newFood", "Create food"]));
   const day = toDate(S.date), want = S.targets, sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []);
   const near = Math.abs(toDate(S.today) - day) < 1.5 * 86400000; // today, yesterday or tomorrow
   const text = (opts) => day.toLocaleDateString("en-NZ", opts);
@@ -431,19 +435,12 @@ function calendarHtml(logged) {
   for (let d = from.slice(0, 8) + "01"; d <= end; d = shiftDay(d, 1)) {
     const after = (toDate(d).getDay() + 6) % 7, food = logged.has(d), here = d === S.date, today = d === S.today; // after: how many days after Monday
     if (d.slice(0, 7) !== month) {
-      html += `${month && "</div></section>"}<section><h3>${monthName(d)}</h3><div class="days">${after ? `<i class="mon" style="grid-column:span ${after}"></i>` : ""}`;
+      html += `${month && "</div></section>"}<section><h3>${monthName(d)}</h3><div class="days">${after ? `<i style="grid-column:span ${after}"></i>` : ""}`;
       month = d.slice(0, 7);
     }
-    html += `<button data-do="toDay" data-date="${d}" class="${[!after && "mon", food && "on", here && "sel", d > S.today && "late"].filter(Boolean).join(" ")}" aria-label="${dayInFull(d)}${food ? ", food logged" : ""}${here ? ", the day you're on" : ""}"${today ? ' aria-current="date"' : ""} tabindex="${here ? 0 : -1}"><span>${toDate(d).getDate()}</span>${today ? "<small>Today</small>" : ""}</button>`;
+    html += `<button data-do="toDay" data-date="${d}" class="${[food && "on", here && "sel", d > S.today && "late"].filter(Boolean).join(" ")}" aria-label="${dayInFull(d)}${food ? ", food logged" : ""}${here ? ", the day you're on" : ""}"${today ? ' aria-current="date"' : ""} tabindex="${here ? 0 : -1}"><span>${toDate(d).getDate()}</span>${today ? "<small>Today</small>" : ""}</button>`;
   }
   return `<p class="err" id="c-err" role="alert" hidden>There's no such day.</p><div class="wk" aria-hidden="true">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span>${d}</span>`).join("")}</div><div id="c-list">${html}</div></section></div>`;
-}
-// Today has its own button only while its circle is out of sight, so "Today" is never there twice
-function todayInSight() {
-  const list = $("c-list"), today = list?.querySelector("[aria-current]");
-  if (!today) return;
-  const a = today.getBoundingClientRect(), b = list.getBoundingClientRect();
-  $("c-today").hidden = a.top > b.top + a.height - 2 && a.bottom < b.bottom + 2; // under the month's name is out of sight too
 }
 // The date on top, typed: 22122026, 22/12/2026 or, with Enter, 22/12/26. Empty when there's no such day
 function typedDay(text) {
@@ -539,7 +536,7 @@ function diaryHtml() {
   // a removed category is still shown on the days that used it
   return (first ? helloHtml() : "") + all + S.slots.filter((s) => !s.gone || S.day.entries.some((e) => e.slot === s.id)).map(({ id, name, gone }) => {
     const list = S.day.entries.filter((e) => slotOf(e) === id), groups = Map.groupBy ? Map.groupBy(list, (e) => e.group || e.id) : grouped(list);
-    return `<section class="meal cat"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name)}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${whole(total(list).kcal)}</b>` : ""}</h2>${list.length ? macroShort(total(list)) : ""}
+    return `<section class="meal cat" data-cat="${esc(id)}"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name)}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${whole(total(list).kcal)}</b>` : ""}</h2>${list.length ? macroShort(total(list)) : ""}
       <ul>${[...groups].map(([key, items]) => (items[0].group ? group(key, items, groups.size === 1) : row(items[0], groups.size === 1))).join("")}</ul></section>`;
   }).join("") + nudgeHtml();
 }
@@ -880,11 +877,18 @@ const mealTitle = ({ id, name }) => `${id ? "Edit" : "Create"} ${name.trim() || 
 // Save makes way while you choose foods. Delete is on the left, as in every sheet: Cancel and "Yes, delete" are on the right, so it's never where they are
 const mealFoot = ({ picked, draft }) => (picked ? `<button class="pri" data-do="dropItems" id="m-drop">Remove ${plural(picked.size, "food")}</button><button class="txt" data-do="unpickItems" id="m-unpick">Cancel</button>`
   : `${draft.id ? `<button class="txt bad" data-do="askDeleteMeal" id="m-delete">Delete</button>` : ""}<button class="pri" data-do="saveMeal">Save meal</button>`);
-function dropItems(gone) {
-  const { draft } = flow, { items } = draft, before = [...items];
+// side: which way a food was swiped off, -1 for the left. Undo then brings it back from there
+function dropItems(gone, side) {
+  const { draft } = flow, { items } = draft, before = [...items], again = () => redraw($("sh-b"), () => openMeal());
   items.splice(0, items.length, ...items.filter((e) => !gone.has(e)));
-  openMeal();
-  toast(`${gone.size === 1 ? [...gone][0].name : plural(gone.size, "food")} removed`, "Undo", () => { items.splice(0, items.length, ...before); if (flow?.draft === draft && $("m-name")) openMeal(); });
+  again();
+  toast(`${gone.size === 1 ? [...gone][0].name : plural(gone.size, "food")} removed`, "Undo", () => {
+    items.splice(0, items.length, ...before);
+    draft.seen = before; // the last one coming back isn't new, so the list stays where you are
+    if (flow?.draft !== draft || !$("m-name")) return;
+    if (side) for (const e of gone) coming.set(e, side);
+    again();
+  });
 }
 function openMeal(picked = null) {
   screen({ picked });
@@ -896,6 +900,7 @@ function openMeal(picked = null) {
     <ul class="inmeal">${draft.items.map((e, i) => `<li>${draft.items.length > 1 && !picked ? gripHtml(`m-grip-${i}`, esc(e.name), `data-i="${i}"`) : ""}<button class="row" ${picked ? `data-do="pickItem" aria-pressed="${picked.has(e)}"` : 'data-do="item"'} data-i="${i}"><span>${esc(e.name)}<small>${brandAnd(e)}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
     <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${!draft.items.length && S.day?.entries.length ? `<button class="sec" data-do="fromDiary" id="m-diary">Choose from your diary</button>` : ""}${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
     <p class="err" id="m-err" role="alert" hidden></p>`, mealFoot(flow), origin);
+  document.querySelectorAll(".inmeal > li").forEach((li, i) => { li.item = draft.items[i]; }); // which food it is, whatever its place becomes
   draft.seen = [...draft.items];
   $("sh-b").scrollTop = seen && last && !seen.includes(last) ? 1e6 : draft.at || 0; // what you just added is at the end. Otherwise you're back where you were
 }
@@ -1363,10 +1368,11 @@ const act = {
     const list = $("c-list"), here = list.querySelector(".sel"), week = list.querySelector("h3").offsetHeight, down = (el) => Math.round((el.getBoundingClientRect().top - list.getBoundingClientRect().top) / week); // how many weeks down it is
     list.scrollTop = list.scrollHeight; // this week
     // one week shorter when a month would start right under the name of the one before
-    if (list.clientHeight > 4 * week && [...list.querySelectorAll("h3")].some((h) => down(h) === 1)) { list.style.setProperty("--rows", list.clientHeight / week - 1); list.scrollTop = list.scrollHeight; }
+    if (list.clientHeight > 4 * week && [...list.querySelectorAll("h3")].some((h) => down(h) === 1)) { list.style.setProperty("--rows", Math.floor(list.clientHeight / week) - 1); list.scrollTop = list.scrollHeight; }
     if (here && down(here) < 1) list.scrollTop += (down(here) - Math.floor(list.clientHeight / week / 2)) * week; // an older day opens in the middle
-    list.addEventListener("scroll", todayInSight, { passive: true });
-    todayInSight();
+    // Today has its own button only while its circle is out of sight, so "Today" is never there twice. Under the month's name is out of sight too.
+    // The browser says when that changes, so nothing runs while your finger scrolls
+    new IntersectionObserver((seen) => { if ($("c-today")) $("c-today").hidden = seen.at(-1).intersectionRatio > 0.9; }, { root: list, rootMargin: `-${week}px 0px 0px 0px`, threshold: [0, 0.91] }).observe(list.querySelector("[aria-current]"));
   },
   toDay: (el) => goToDay(el.dataset.date),
   typeDate() { $("c-date").hidden = true; $("c-type").hidden = false; $("c-type").focus(); },
@@ -1514,8 +1520,6 @@ const act = {
       }),
     });
   },
-  // a whole meal: by swiping it. Holding it ticks all its foods, and Remove takes them away as well
-  dropGroup(el) { const list = S.day.entries.filter((e) => e.group === el.dataset.id); dropEntries(S.date, list, list[0].groupName); },
 
   // the food form
   editSource() { $("f-source").closest("details").open = true; $("f-source").focus(); $("f-source").select(); },
@@ -1842,13 +1846,109 @@ const unitText = (e) => ({ g: weightUnit(e), tsp: "teaspoon", tbsp: "tablespoon"
 // The nutrients in the amount eaten, not in one serving. Unknown values stay blank.
 const worth = (e) => { const t = total([e]); return NUTRIENTS.map((k) => (e[k] == null ? null : round(t[k], 3))); };
 
-function dropEntries(date, list, name) {
-  const ids = new Set(list.map((e) => e.id));
+// Saves straight away, and gives back whether that worked. side: which way it was swiped off, -1 for the left. Undo then brings it back from there
+function dropEntries(date, list, name, side) {
+  const ids = new Set(list.map((e) => e.id)), keys = list.flatMap((e) => [`e-${e.id}`, `o-${e.group}`]);
   let order = [];
-  changeDay(date, (day) => { order = day.entries.map((e) => e.id); day.entries = day.entries.filter((e) => !ids.has(e.id)); });
+  const saved = changeDay(date, (day) => { order = day.entries.map((e) => e.id); day.entries = day.entries.filter((e) => !ids.has(e.id)); });
   // Undo puts each one back in its own place, which matters inside a meal. Whatever was logged since stays at the end
   const place = (e) => (order.includes(e.id) ? order.indexOf(e.id) : order.length);
-  toast(`${name} removed`, "Undo", () => changeDay(date, (day) => { day.entries = [...day.entries, ...list].sort((a, b) => place(a) - place(b)); }));
+  toast(`${name} removed`, "Undo", async () => {
+    const leaving = keys.map((k) => going.get(k)).filter(Boolean);
+    leaving.forEach(freeze); // tapped before it was gone: it turns around where it is
+    const ok = await changeDay(date, (day) => { day.entries = [...day.entries.filter((e) => !ids.has(e.id)), ...list].sort((a, b) => place(a) - place(b)); });
+    if (ok && side && S.date === date) for (const k of keys) coming.set(k, side); else leaving.forEach(drop);
+    if (leaving.length && $("diary")) $("diary").drawn = null;
+    draw();
+    for (const r of leaving) if (!r.li.isConnected) drop(r); // you went on to another screen
+  });
+  return saved;
+}
+
+/* ---------- Rows that leave, and come back ---------- */
+/* A row you swipe off is saved as gone straight away. What you still see is only for show, and nothing waits for it: the row slides off and its space closes.
+   When the list is drawn again meanwhile, it's put back in its place to finish. Undo opens the space again, also half way. Someone who asked for less motion sees none of it. */
+const held = new Set(); // the rows under a finger, or gliding back
+const going = new Map(); // the rows on their way out, by keyOf(): {li, key, parts, moves, timer, at, undone}. li is what closes, parts what slides
+const coming = new Map(); // what Undo brings back when the list is drawn next, by keyOf(): from the left (-1) or the right (1)
+let late = false; // the Diary has to be drawn again once no finger holds a row
+const EASE = "cubic-bezier(.3,0,.2,1)", MOVERS = ".cat, .all, .note, li, .lab, .inmeal, .acts";
+// Which one it is, also after the list was drawn again. In a meal it's the food itself: see openMeal()
+const keyOf = (el) => (el.tagName === "LI" ? el.item || el.querySelector(".row")?.id : el.id || el.dataset.cat || el.className);
+const topOf = (el) => el.getBoundingClientRect().top;
+const xOf = (el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41;
+// Where everything in a list is now, without what's on its way out
+const places = (box) => new Map([...box.querySelectorAll(MOVERS)].filter((el) => !el.closest(".going")).map((el) => [keyOf(el), { el, top: topOf(el) }]));
+
+function drop(r) {
+  clearTimeout(r.timer);
+  if (going.get(r.key) === r) going.delete(r.key);
+  r.li.remove();
+}
+function freeze(r) {
+  r.undone = true;
+  clearTimeout(r.timer);
+  for (const m of r.moves) m.pause();
+}
+// Its space starts closing 70 ms after you let go, or once it's saved, while the row itself is still sliding off. The two together take about 250 ms
+function closeUp(r) {
+  if (going.get(r.key) !== r) return;
+  const wait = Math.max(0, 70 - (performance.now() - r.at));
+  r.moves.push(r.li.animate([{ height: `${r.li.offsetHeight}px`, opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 180, delay: wait, easing: EASE, fill: "forwards" }));
+  r.timer = setTimeout(() => drop(r), wait + 180);
+}
+
+/* Draws a list again with paintIt(), keeping the rows that are moving, and lets whatever ends up somewhere else glide there: a card, a row, or what's under a line that went away.
+   smooth: do that too when nothing is leaving or coming. The page stays where it is */
+function redraw(box, paintIt, smooth = false) {
+  const out = [...going.values()].filter(({ li }) => box.contains(li) && !li.parentNode.closest(".going"));
+  if (calm.matches || !(out.length || coming.size || smooth)) { coming.clear(); return paintIt(); }
+  const view = box.id === "diary" ? document.scrollingElement : box, y = view.scrollTop, old = box.firstElementChild, was = places(box);
+  const leaving = out.map((r) => {
+    const { li } = r, after = [];
+    for (let next = li.nextElementSibling; next; next = next.nextElementSibling) after.push(next);
+    return { r, after, up: keyOf(li.parentNode.closest("li, .cat, .inmeal")), top: topOf(li), high: li.offsetHeight, seen: getComputedStyle(li).opacity, x: xOf(r.parts[0]) };
+  });
+  if (coming.size) box.drawn = null; // the same words may have been drawn before it left
+  paintIt();
+  if (box.firstElementChild === old) return; // nothing had changed
+
+  let now = places(box);
+  const turned = new Map(); // Undo came before they were gone
+  for (const l of leaving) {
+    const { li, key } = l.r, twin = now.get(key)?.el, up = now.get(l.up)?.el, list = up && (up.tagName === "UL" ? up : up.querySelector(":scope > ul"));
+    if (twin && coming.has(key)) { turned.set(key, l); drop(l.r); }
+    else if (twin) twin.replaceWith(li); // drawn before it was saved
+    else if (list) list.insertBefore(li, l.after.map((s) => (list.contains(s) ? s : now.get(keyOf(s))?.el)).find((s) => s?.parentNode === list) || null);
+    else drop(l.r); // its meal is closed, or it's another day
+  }
+  view.scrollTop = y; // a list that was shorter for a moment may have moved the page
+
+  const isNew = (li) => !!li && coming.has(keyOf(li)) && !was.has(keyOf(li));
+  const back = [...now.values()].map(({ el }) => el).filter((el) => el.tagName === "LI" && isNew(el) && !isNew(el.parentNode.closest("li")))
+    .map((li) => ({ li, high: li.offsetHeight, side: coming.get(keyOf(li)), start: turned.get(keyOf(li)) }));
+  coming.clear();
+  const [from, to] = view === box ? [topOf(box), box.getBoundingClientRect().bottom] : [0, $("tabs").getBoundingClientRect().top];
+  if (back.length && !back.some(({ li }) => li.getBoundingClientRect().bottom > from && topOf(li) < to)) return; // off the screen: it's just there again
+  for (const { li, start } of back) { li.classList.add("coming"); li.style.height = `${start?.high || 0}px`; }
+  view.scrollTop = y;
+
+  now = places(box);
+  const shift = (key) => (was.has(key) && now.has(key) ? was.get(key).top - now.get(key).top : 0);
+  const glide = (el, by) => { if (Math.abs(by) > 0.5) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 180, easing: EASE }); };
+  for (const [key, { el }] of now) { // each one only moves what the one around it doesn't
+    const up = el.parentElement.closest(MOVERS);
+    if (was.has(key)) glide(el, shift(key) - (up ? shift(keyOf(up)) : 0));
+    else if (el.matches(".all, .note")) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+  }
+  for (const { r, top, up } of leaving) if (r.li.isConnected) glide(r.li, top - topOf(r.li) - shift(up));
+  for (const { li, high, side, start } of back) {
+    const how = { duration: 250, easing: EASE }, x = start ? start.x : side * (li.offsetWidth + 20);
+    li.style.height = "";
+    li.animate([{ height: `${start?.high || 0}px`, opacity: start?.seen ?? 0 }, { height: `${high}px`, opacity: 1 }], how);
+    for (const part of li.children) part.animate([{ transform: `translateX(${x}px)` }, { transform: "none" }], how);
+    setTimeout(() => li.classList.remove("coming"), 250);
+  }
 }
 
 // Servings go 0.25, 0.5, 1, 2, 3... Grams go in tens, and drinks in 50 ml. Any other number can be typed.
@@ -1964,44 +2064,121 @@ function holdToPick(row, e) {
 // What can be held: foods in the diary, in a meal, and in the list while adding to a meal, and your folders and meals in the Foods tab
 const holdable = (el) => el.closest(`#diary .row, .inmeal .row, .sorts .row${flow?.from === "meal" ? ", #add-found .row" : ""}`);
 document.addEventListener("contextmenu", (e) => { if (holdable(e.target)) e.preventDefault(); }); // a long press there has its own job
-/* Swiping something sideways off the screen. ways: "left", "right" or "both". gone() runs once it's off. Up and down still scrolls */
-function swipeOff(el, e, ways, gone) {
-  const stop = new AbortController(), on = (name, run) => document.addEventListener(name, run, { signal: stop.signal }), box = el.parentNode;
-  let by = 0, moving = false;
-  const back = () => { el.style.transform = ""; box.classList.remove("swiped", "right"); };
+/* Follows a finger that goes sideways. ways: "left", "right" or "both". Up and down still scrolls. start() may refuse, with false. move(by) hears how many px it is from
+   where it came down, and 0 on the wrong side. end(by, speed) hears that it let go, in px per ms, or 0 and 0 when the browser took the finger over */
+function sideways(e, ways, { start, move, end }) {
+  const stop = new AbortController(), on = (name, run) => document.addEventListener(name, (m) => { if (m.pointerId === e.pointerId) run(m); }, { signal: stop.signal });
+  let by = 0, moving = false, trail = []; // trail: the last 80 ms, for the speed
   on("pointermove", (m) => {
-    if (m.pointerId !== e.pointerId) return;
     const x = m.clientX - e.clientX, y = m.clientY - e.clientY, right = x > 0;
     if (!moving) {
       if (Math.abs(x) < 10 && Math.abs(y) < 10) return;
-      if (Math.abs(y) > Math.abs(x) || (ways !== "both" && ways !== (right ? "right" : "left"))) return stop.abort();
+      if (Math.abs(y) > Math.abs(x) || (ways !== "both" && ways !== (right ? "right" : "left")) || start?.() === false) return stop.abort();
       moving = true;
-      if (el.matches(".row")) box.classList.add("swiped");
     }
     by = ways === "both" || (ways === "right") === right ? x : 0;
-    box.classList.toggle("right", by > 0 && el.matches(".row"));
-    el.style.transform = `translateX(${by}px)`;
+    trail = [...trail.filter(([at]) => m.timeStamp - at < 80), [m.timeStamp, by]];
+    move(by);
   });
-  on("pointercancel", () => { stop.abort(); back(); });
-  on("pointerup", () => {
+  for (const name of ["pointercancel", "pointerdown"]) on(name, () => { stop.abort(); if (moving) end(0, 0); }); // down again: letting go was never heard
+  on("pointerup", (u) => {
     stop.abort();
     if (!moving) return;
     notATap();
-    if (Math.abs(by) < Math.min(110, el.offsetWidth * 0.3)) return back();
-    el.style.transform = `translateX(${by > 0 ? 110 : -110}%)`;
-    setTimeout(() => { gone(); back(); }, 160);
+    const [at, x] = trail[0], [last, to] = trail.at(-1);
+    end(by, last > at && u.timeStamp - last < 80 ? (to - x) / (last - at) : 0);
+  });
+}
+// The message at the bottom goes off either side
+function swipeNote(note, e) {
+  const put = (x) => { note.style.transform = x; };
+  sideways(e, "both", { move: (by) => put(`translateX(${by}px)`), end(by) {
+    if (Math.abs(by) < Math.min(110, note.offsetWidth * 0.3)) return put("");
+    put(`translateX(${by > 0 ? 110 : -110}%)`);
+    setTimeout(() => { note.hidden = true; put(""); }, 160);
+  } });
+}
+// A food or a whole meal in the Diary, or a food in a meal. Only how far it went decides whether it's removed, never how fast
+function swipeRow(row, e) {
+  let li, parts, least;
+  sideways(e, S.swipe, {
+    start() {
+      if (S.picked || flow?.picked) return false; // holding it started choosing
+      if (!row.isConnected) row = row.id && $(row.id); // the list was drawn again under a finger that hadn't moved yet
+      li = row && row.closest("li");
+      if (!li || li.closest(".going") || held.has(li)) return false;
+      for (const a of li.getAnimations({ subtree: true })) a.finish(); // Undo may still be bringing it back
+      li.classList.remove("coming");
+      parts = [...li.children];
+      least = Math.min(110, row.offsetWidth * 0.3);
+      held.add(li);
+      li.classList.add("swiped");
+      li.insertAdjacentHTML("beforeend", `<span class="bin" aria-hidden="true">${ICON.bin}<i>Remove</i></span>`);
+    },
+    move(by) {
+      const x = by > 0 ? Math.max(0, by - 10) : Math.min(0, by + 10); // the first 10 px told it from a tap. Leaving them out keeps the row from jumping to the finger
+      li.classList.toggle("right", by > 0);
+      li.classList.toggle("ready", Math.abs(by) >= least);
+      for (const part of parts) part.style.transform = `translateX(${x}px)`;
+    },
+    end(by, speed) { if (li.isConnected && Math.abs(by) >= least) takeAway(li, row, parts, Math.sign(by), speed); else glideBack(li, parts); },
+  });
+}
+function glideBack(li, parts) {
+  const end = () => { li.classList.remove("swiped", "right", "ready"); li.querySelector(":scope > .bin")?.remove(); held.delete(li); if (late) draw(); };
+  held.add(li);
+  li.classList.remove("ready");
+  for (const part of parts) {
+    if (!calm.matches) part.animate([{ transform: part.style.transform || "none" }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+    part.style.transform = "";
+  }
+  if (calm.matches) end(); else setTimeout(end, 180);
+}
+// Removes what was swiped, and gives back whether it was saved, or nothing when it wasn't there any more
+function removeRow(li, row, side) {
+  const { id, do: job } = row.dataset;
+  if (job === "item") return flow?.draft?.items.includes(li.item) ? (dropItems(new Set([li.item]), side), true) : null;
+  const list = (S.day?.entries || []).filter((e) => (job === "unfold" ? e.group : e.id) === id);
+  return list.length ? dropEntries(S.date, list, job === "unfold" ? list[0].groupName : list[0].name, side) : null;
+}
+// Swiped far enough: it's removed, and slides on at the speed of the finger. A meal goes along with its last food
+function takeAway(li, row, parts, side, speed) {
+  const meal = li.parentNode.closest("li"), all = meal?.querySelectorAll(".in > li:not(.going)").length === 1 ? meal : li;
+  const x = xOf(parts[0]), off = side * (li.offsetWidth + 20), r = { li: all, key: keyOf(all), parts, moves: [], at: performance.now() };
+  held.delete(li);
+  if (!calm.matches) {
+    const duration = Math.min(170, Math.max(120, Math.abs(off - x) / Math.max(0.01, speed * side)));
+    going.set(r.key, r);
+    all.inert = true;
+    all.classList.add("going");
+    r.moves = parts.map((part) => part.animate([{ transform: `translateX(${x}px)` }, { transform: `translateX(${off}px)` }], { duration, easing: "cubic-bezier(.3,.5,.6,1)", fill: "forwards" }));
+  }
+  if ($("diary")) $("diary").drawn = null; // what's on the screen isn't what was drawn any more
+  Promise.resolve(removeRow(li, row, side)).then((ok) => {
+    if (r.undone) return;
+    if (ok) { if (row.dataset.do !== "item") draw(); return closeUp(r); }
+    const now = xOf(parts[0]); // it couldn't be saved, so it's still there
+    for (const m of r.moves) m.cancel();
+    for (const part of parts) part.style.transform = `translateX(${now}px)`;
+    if (going.get(r.key) === r) going.delete(r.key);
+    all.inert = false;
+    all.classList.remove("going");
+    late = true;
+    glideBack(li, parts);
   });
 }
 document.addEventListener("pointerdown", (e) => {
   if (!e.isPrimary || e.button) return;
   const note = e.target.closest("#toast"), row = !S.picked && !flow?.picked && holdable(e.target);
-  if (note) return swipeOff(note, e, "both", () => { note.hidden = true; });
+  if (note) return swipeNote(note, e);
   if (row) holdToPick(row, e);
-  if (row && S.swipe !== "off" && !row.closest("#add-found, .sorts")) swipeOff(row, e, S.swipe, () => { const { id } = row.dataset; if (row.dataset.do === "item") return flow?.draft && dropItems(new Set([flow.draft.items[row.dataset.i]])); if (row.dataset.do === "unfold") return act.dropGroup(row); const one = S.day.entries.find((x) => x.id === id); if (one) dropEntries(S.date, [one], one.name); });
+  if (row && S.swipe !== "off" && !row.closest("#add-found, .sorts")) swipeRow(row, e);
 });
-document.addEventListener("pointerdown", (e) => { const grip = e.isPrimary && !e.button && e.target.closest(".grip"); if (grip) dragRow(grip, e); });
+const settle = () => { for (const r of [...going.values()]) drop(r); }; // before counting places: a row on its way out has none
+document.addEventListener("pointerdown", (e) => { const grip = e.isPrimary && !e.button && e.target.closest(".grip"); if (grip) { settle(); dragRow(grip, e); } });
 document.addEventListener("keydown", (e) => {
   if (e.target.matches?.(".grip") && /^Arrow(Up|Down)$/.test(e.key)) {
+    settle();
     const li = e.target.closest("li");
     e.preventDefault();
     return moveRow(e.target, [...li.parentNode.children].indexOf(li) + (e.key === "ArrowUp" ? -1 : 1));
@@ -2068,7 +2245,6 @@ function aboveKeyboard() {
 }
 
 for (const moved of ["scroll", "resize"]) addEventListener(moved, small, { passive: true });
-addEventListener("resize", todayInSight);
 // + Log makes room: it floats over the calories, so it goes away while you scroll down to read. It's back when you scroll up a little,
 // and at the end of the day, where there's nothing under it
 let scrolledFrom = 0, pageEnd = 0;
