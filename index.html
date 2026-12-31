@@ -137,7 +137,7 @@ body:has(#diary){background:var(--desk)}
 /* No lines in a list: a line under a heading made its foods look like something separate. Close together means it belongs together,
    so foods sit right under their category */
 .lab+ul:not(:empty){padding-top:4px} /* room to tap "Latest first" above it */
-.row small{display:block}
+.row small{display:block}.much{display:inline-block}
 /* Tapped once in the diary: highlighted, to read its numbers */
 #diary .row[aria-current]{background:var(--field);border-radius:var(--r);margin-inline:-8px;padding-inline:8px;width:calc(100% + 16px)}
 /* Only a category is bold and black. A food or a meal is dark grey and never bold, and so are its calories, so it's clear what belongs to what */

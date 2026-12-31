@@ -28,6 +28,7 @@ with one or two plain sentences about what's different.
    Always say "calories", never kcal or energy. The one exception is "1,727 cal" in the small line that stays while the Diary scrolls: beside a date, the whole word has no room.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
+   A food's brand comes before its amount wherever you see what you ate or what's in a meal: "Acme · 5 g" (`brandAnd()`), because two brands can have different measures.
    Every other amount is written already worked out too: "0.25 scoop", "3 biscuits (49.5 g)", never "0.25 × 1 scoop" (`servingTimes()`).
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
    uses it when the owner taps Use.

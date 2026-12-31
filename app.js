@@ -118,6 +118,8 @@ const shiftDay = (key, by) => { const d = toDate(key); d.setDate(d.getDate() + b
 // "2 tablespoons (32 g)". Never shortened, because the short forms are easy to mix up.
 const spoonText = (f, unit, n) => `${showAmount(n)} ${unit === "tsp" ? "teaspoon" : "tablespoon"}${n > 1 ? "s" : ""} (${showAmount(round(n * unitSize(f, unit), 1))} ${weightUnit(f)})`;
 const amountText = (e) => (/^t/.test(e.unit) ? spoonText(e, e.unit, e.amount) : e.unit === "g" ? `${showAmount(e.amount)} ${weightUnit(e)}` : isWeighed(e) ? `${showAmount(e.amount * e.grams)} ${weightUnit(e)}` : servingTimes(e, e.amount));
+// The small line under a food you ate, or that's in a meal: "Acme · 5 g". Two brands of the same thing can have different measures
+const brandAnd = (e, amount = amountText(e)) => (e.brand ? `${esc(e.brand)} · <span class="much">${esc(amount)}</span>` : esc(amount)); // after a long brand the amount goes to the next line in one piece
 const macroText = (t) => MACROS.filter(([k]) => t[k] != null).map(([k, name]) => `${name} ${whole(t[k])} g`).join(", "); // said in full to someone who listens to the screen
 // "P 21g C 10g F 53g" with bold letters, small under the calories of a food or a meal, and under a category. Nothing for water or a capsule, where all are 0,
 // and an unknown one is left out. The top of the diary has the full words
@@ -467,7 +469,7 @@ const macroSorts = [["most", "Most first"], ["used", "Last used"], ["name", "A t
 function foodsWith(kind, entries) {
   const foods = new Map();
   entries.forEach((e, i) => {
-    const key = e.food || `${fold(e.name)}|${fold(e.brand)}`, f = foods.get(key) || { name: e.name, had: [], much: null, last: "" }, g = sumOf(e)[kind];
+    const key = e.food || `${fold(e.name)}|${fold(e.brand)}`, f = foods.get(key) || { name: e.name, brand: e.brand, had: [], much: null, last: "" }, g = sumOf(e)[kind];
     const same = f.had.find((h) => h.unit === e.unit && h.serving === e.serving && h.grams === e.grams); // two of the same kind of amount make one: 100 g and 150 g is 250 g
     if (same) same.amount = precise(same.amount + e.amount); else f.had.push({ ...e });
     if (g != null) f.much = (f.much || 0) + g;
@@ -481,7 +483,7 @@ function macroHtml() {
   const list = foodsWith(kind, entries).sort((a, b) => (a.much == null) - (b.much == null) || sorts[S.sortMacro](a, b)), part = (f) => (100 * f.much) / sum;
   return `<div class="stay"><div class="seg" style="--n:3" role="radiogroup" aria-label="Show">${MACROS.map(([k, word]) => `<label><input type="radio" name="macro" value="${k}"${k === kind ? " checked" : ""}>${word}</label>`).join("")}</div>
       <h3 class="lab cols">${list.length ? sortHtml("k", S.sortMacro, macroSorts) : "<span></span>"}<span>${whole(sum)} g${want ? ` <small>of ${show(want)} g</small>` : ""}</span></h3></div>
-    ${list.length ? `<ul>${list.map((f) => `<li class="row"><span>${esc(f.name)}<small>${esc(f.had.map(amountText).join(" + "))}</small></span><b>${f.much == null ? "–" : `${show(f.much)} g`}<small>${f.much == null ? "" : part(f) < 1 ? "under 1%" : `${whole(part(f))}%`}</small></b></li>`).join("")}</ul>` : `<p class="note">${entries.length ? `Nothing you logged has ${name}.` : "Nothing logged on this day yet."}</p>`}`;
+    ${list.length ? `<ul>${list.map((f) => `<li class="row"><span>${esc(f.name)}<small>${brandAnd(f, f.had.map(amountText).join(" + "))}</small></span><b>${f.much == null ? "–" : `${show(f.much)} g`}<small>${f.much == null ? "" : part(f) < 1 ? "under 1%" : `${whole(part(f))}%`}</small></b></li>`).join("")}</ul>` : `<p class="note">${entries.length ? `Nothing you logged has ${name}.` : "Nothing logged on this day yet."}</p>`}`;
 }
 // Only days you logged count for the average, and today doesn't yet: half a day would pull it down
 function weekHtml(week) {
@@ -524,7 +526,7 @@ function diaryHtml() {
   const ticks = (list, usual) => { const n = S.picked && list.filter((e) => S.picked.has(e.id)).length; return S.picked ? `data-do="pick" aria-pressed="${n === list.length ? "true" : n ? "mixed" : "false"}"` : `data-do="${usual}"`; };
   const lit = (id) => (S.lit === id ? ' aria-current="true"' : "");
   // alone: the only thing in its category, whose heading already says its numbers. Saying them twice made the day harder to read
-  const row = (e, alone) => `<li><button class="row" id="e-${esc(e.id)}" ${ticks([e], "entry")}${lit(e.id)} data-id="${esc(e.id)}"><span>${esc(e.name)}<small>${esc([e.brand, amountText(e)].filter(Boolean).join(" · "))}</small></span>${alone === true ? "" : `<b>${show(total([e]).kcal)}${macroShort(sumOf(e))}</b>`}</button></li>`;
+  const row = (e, alone) => `<li><button class="row" id="e-${esc(e.id)}" ${ticks([e], "entry")}${lit(e.id)} data-id="${esc(e.id)}"><span>${esc(e.name)}<small>${brandAnd(e)}</small></span>${alone === true ? "" : `<b>${show(total([e]).kcal)}${macroShort(sumOf(e))}</b>`}</button></li>`;
   // foods added as one meal sit under its name, closed until you tap it
   const group = (id, list, alone) => {
     const open = S.opened.has(id) || S.peeked.has(id);
@@ -891,7 +893,7 @@ function openMeal(picked = null) {
     <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">Create folder…</option></select></label>
     ${draft.items.length ? `<p class="live" style="padding-top:20px"><b>${show(sum.kcal)}</b>calories</p><dl class="mini" style="padding:0">${macroCells(sum)}</dl>` : ""}
     <h3 class="lab">Foods</h3>${draft.items.length ? "" : `<p style="padding-bottom:12px">Add everything that goes into this meal.</p>`}
-    <ul class="inmeal">${draft.items.map((e, i) => `<li>${draft.items.length > 1 && !picked ? gripHtml(`m-grip-${i}`, esc(e.name), `data-i="${i}"`) : ""}<button class="row" ${picked ? `data-do="pickItem" aria-pressed="${picked.has(e)}"` : 'data-do="item"'} data-i="${i}"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
+    <ul class="inmeal">${draft.items.map((e, i) => `<li>${draft.items.length > 1 && !picked ? gripHtml(`m-grip-${i}`, esc(e.name), `data-i="${i}"`) : ""}<button class="row" ${picked ? `data-do="pickItem" aria-pressed="${picked.has(e)}"` : 'data-do="item"'} data-i="${i}"><span>${esc(e.name)}<small>${brandAnd(e)}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
     <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${!draft.items.length && S.day?.entries.length ? `<button class="sec" data-do="fromDiary" id="m-diary">Choose from your diary</button>` : ""}${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
     <p class="err" id="m-err" role="alert" hidden></p>`, mealFoot(flow), origin);
   draft.seen = [...draft.items];
@@ -1459,7 +1461,7 @@ const act = {
     if (!flow) return makeMeal(structuredClone(meal));
     openAmount({ ...total(meal.items), name: meal.name, serving: "1 meal" }, {
       meal, slot: flow.slot, back: toList(), done(times, unit, slot) { closeSheet(); logMeal(meal, times, slot); },
-      more: `${headed("In this meal")}<ul>${meal.items.map((e) => `<li class="row"><span>${esc(e.name)}<small>${esc(amountText(e))}</small></span><b>${show(total([e]).kcal)}</b></li>`).join("")}</ul><p style="padding-top:12px"><button class="txt" data-do="editMeal" data-id="${esc(meal.id)}">Edit this meal</button></p>`,
+      more: `${headed("In this meal")}<ul>${meal.items.map((e) => `<li class="row"><span>${esc(e.name)}<small>${brandAnd(e)}</small></span><b>${show(total([e]).kcal)}</b></li>`).join("")}</ul><p style="padding-top:12px"><button class="txt" data-do="editMeal" data-id="${esc(meal.id)}">Edit this meal</button></p>`,
     });
   },
   quick(el) { // Log on a row, or Add while making a meal: straight away, and it stays in the list
