@@ -29,7 +29,8 @@
 @supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--bad-soft:#f2cdc5;--pick:#451a4c;--here:#eadcec;--today:#842796}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(172px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:52px} /* an iPhone on its side makes some text bigger otherwise. The padding keeps clear of the small line */
+html{overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:52px} /* an iPhone on its side makes some text bigger otherwise. The padding keeps clear of the small line.
+   overflow-x here as well as in body: a day that slides in from the side would make the page wider on a phone, and the menu would go out of sight */
 h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0;min-height:44px}
@@ -66,10 +67,19 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .titled{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-block:5px 3px}#band .titled h1{padding-top:0}
 .titled>div{flex:1 1 9em}.titled p{margin-top:4px}
 .titled button{flex:none;max-width:100%;min-height:var(--tall);padding:0 16px;border-radius:var(--r);background:#fff;color:var(--band);font-weight:700}
-.date{position:relative;z-index:2;display:flex;align-items:center;margin-inline:-10px;user-select:none;-webkit-user-select:none}.date,.date button{touch-action:pan-y}
-/* The date slides between the arrows, under a finger or after a tap, with the days on either side of it only there meanwhile. See turning() in app.js */
-.where{flex:1;overflow-x:clip}.where:has(.moving){--fade:linear-gradient(90deg,transparent,#000 16px calc(100% - 16px),transparent);-webkit-mask:var(--fade);mask:var(--fade)}
-#d-strip{position:relative;display:flex;justify-content:center}.beside{position:absolute;top:0;bottom:0;width:100%}.moving .pick:active{transform:none;opacity:1}
+.date{position:relative;z-index:2;display:flex;align-items:center;margin-inline:-10px}
+/* In the Diary a sideways finger anywhere in the purple changes the day, and in the line with "Expand all" too. ::after is that line, from edge to edge and exactly as far as the first card.
+   It can't be seen, and "Expand all" lies on top of it */
+body:has(#diary) #band{position:relative;-webkit-user-select:none;user-select:none}#band input{-webkit-user-select:text;user-select:text}
+body:has(#diary) #band,.all,.cat:first-child .put,.all+.cat .put{touch-action:pan-y pinch-zoom} /* .put: Chrome may take a finger just above the first card for its "Breakfast +", and would stop the swipe */
+body:has(#diary) #band::after{content:"";position:absolute;inset:100% 0 auto;height:8px}body:has(#d-all) #band::after{height:32px}
+.led :is(#band button,.macros div,.all):active{transform:none;opacity:1} /* it's a swipe, so nothing looks pressed */
+/* The whole page slides, under a finger or after a tap on an arrow, with the days on either side of it (.side) only there meanwhile. See turning() in app.js.
+   The date goes behind the arrows. While they move, the cards let a finger through between them, to the line with "Expand all" */
+#d-page{position:relative}.side{position:absolute;top:0;width:100%;pointer-events:none}.side.list{top:100%;color:var(--ink)}
+.sliding :is(#d-strip,#d-page,#diary,.side.list){will-change:transform}.sliding #diary{pointer-events:none}.sliding #diary>*{pointer-events:auto}
+.where{flex:1;overflow-x:clip}.sliding .where{--fade:linear-gradient(90deg,transparent,#000 16px calc(100% - 16px),transparent);-webkit-mask:var(--fade);mask:var(--fade)}
+#d-strip{position:relative;display:flex;justify-content:center}.beside{bottom:0}
 .date>button{flex:none;width:48px;display:grid;place-items:center}
 .pick,.beside{display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:0 8px;min-height:44px;padding-inline:4px;line-height:1.2}
 :is(.pick,.beside) b{font-size:var(--strong)}
