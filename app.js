@@ -35,7 +35,7 @@ const TARGETS = [["kcal", "Calories"], ["protein", "Protein, g"], ["carbs", "Car
 // Always 1, unless you typed your own number in the food's details.
 // It never learns from last time: having two of something once must not change the next time.
 // It's kept in servings, so it stays right whatever it's shown in; startIn "g" says to open in grams or ml instead.
-const startOf = (food) => (food.grams && (isWeighed(food) || food.startIn === "g") ? { amount: precise((food.start || 1) * food.grams), unit: "g" } : { amount: food.start || 1, unit: "serving" });
+const startOf = (food) => (food.grams && (isWeighed(food) || food.startIn === "g") ? { amount: (food.start || 1) * food.grams, unit: "g" } : { amount: food.start || 1, unit: "serving" });
 
 // The slot a new entry goes to when you haven't picked one
 const slotNow = (h = new Date().getHours()) => {
@@ -189,6 +189,8 @@ const findFood = (id) => S.foods?.find((f) => f.id === id) || STARTERS.find((f) 
      draft   the meal being made or edited: {id, name, folder, items}
      picked  what's ticked while choosing several: foods in that meal, to remove, or the ids of foods in the list, to add to it
      code    a scanned barcode nobody knows yet, so the food you save next remembers it
+     got     scanning from a Barcode box: what to do with the number. Every way out of that screen goes back to the form
+     ask     the question which of your foods a barcode belongs to: see openMatch()
      origin  "diary" if the meal was started while adding to the diary, so saving it goes back there */
 let flow = null;
 let goBack = null; // what the sheet's Back button does
@@ -287,6 +289,9 @@ const itemOf = (food, amount, unit) => ({ ...(food.id ? { food: food.id } : {}),
 const fromFile = (kind, id) => MINE[kind].find((o) => o.id === id);
 const changed = (kind, doc) => { const mine = fromFile(kind, doc.id); return mine ? { ...doc, over: stamp(kind, mine) } : doc; };
 const discard = (kind, doc) => (fromFile(kind, doc.id) ? S.store.put(kind, doc.id, { ...doc, gone: true }) : S.store.remove(kind, doc.id));
+// Scans and online results must never take the normal shortcut of updating a matching food.
+const wouldReplace = (food) => S.foods.some((f) => sameFood(f, food));
+const ALREADY_SAVED = "You already have this food. Give it a different name to save it separately.";
 // Saves a food. The same name, brand and serving updates the one you have instead of making a copy.
 async function keepFood(food, id) {
   const old = (S.foods || []).find((f) => (id ? f.id === id : sameFood(f, food)));
@@ -309,7 +314,18 @@ function logFood(food, amount, unit, slot) {
   // moves it to the top of your foods. A starter food is copied into them the first time you eat it.
   save(() => S.store.put("foods", food.id, foodDoc({ ...food, used: Date.now(), ...(food.basic ? { at: new Date().toISOString() } : {}) })));
 }
-const timesMeal = (meal, times) => meal.items.map((i) => ({ ...i, amount: precise(i.amount * times) }));
+/* Gives a barcode to one of your foods, and changes nothing else. Saved like logFood() does, not with keepFood(): the food isn't marked as edited, so its line in my-data.js
+   still decides its numbers. Only a line with a barcode of its own has to be told that this one is newer. An everyday food is copied into yours, as when you log it.
+   Gives back {food, undo}, or null when it couldn't be saved. Go on with that food: logging the one from before would save it without its barcode */
+async function linkCode({ basic, ...food }, code) {
+  const now = { ...food, barcode: code, ...(basic ? { at: new Date().toISOString() } : {}) }, linked = fromFile("foods", food.id)?.barcode ? changed("foods", now) : now;
+  let before;
+  const ok = await save(async () => { before = (await S.store.list("foods")).find((f) => f.id === food.id); await S.store.put("foods", food.id, foodDoc(linked)); });
+  if (!ok) return null;
+  S.foods = [...S.foods.filter((f) => f.id !== food.id), linked]; // it may not have come back from the database yet
+  return { food: linked, undo: () => save(() => (before ? S.store.put("foods", food.id, before) : S.store.remove("foods", food.id))) };
+}
+const timesMeal = (meal, times) => meal.items.map((i) => ({ ...i, amount: scaledBy(i.amount, times) }));
 function logMeal(meal, times, slot) {
   const group = newId(), groupName = meal.name + (times === 1 ? "" : ` × ${showAmount(times)}`);
   addEntries(timesMeal(meal, times).map((i) => ({ ...i, group, groupName })), slot);
@@ -356,6 +372,7 @@ function draw() {
   if (!$("sh-s").hidden) paint($("sh-s"), `${esc(dayName())} · ${want.kcal ? leftText() : `${whole(eatenNow())} calories`}`);
   if ($("add-found")) paint($("add-found"), listHtml($("add-q").value, true));
   if ($("k-found")) paint($("k-found"), macroHtml());
+  if ($("is-found")) paint($("is-found"), matchHtml($("is-q").value));
   if (S.tab === "diary") paint($("mini"), miniHtml());
   small(); // the page may have become shorter
   turning();
@@ -364,10 +381,9 @@ function draw() {
 /* Suggests a calorie target from the macros typed in Settings. It never changes your calories by itself.
    4 kcal per g of protein and carbs and 9 per g of fat are the general factors food labels use. NZ and Australian
    labels use 17, 17 and 37 kJ, which lands within about 1%. Finer factors depend on which foods you eat. */
-const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 };
 function suggestion() {
   const typed = MACROS.map(([k, name]) => ({ k, name, g: num($("g-" + k).value) })).filter((m) => m.g != null);
-  return { typed, kcal: round(typed.reduce((sum, m) => sum + m.g * KCAL_PER_G[m.k], 0)) };
+  return { typed, kcal: round(caloriesFromMacros(Object.fromEntries(typed.map((m) => [m.k, m.g])))) };
 }
 function suggest() {
   const { typed, kcal } = suggestion(), now = num($("g-kcal").value);
@@ -476,7 +492,7 @@ function foodsWith(kind, entries) {
   entries.forEach((e, i) => {
     const key = e.food || `${fold(e.name)}|${fold(e.brand)}`, f = foods.get(key) || { name: e.name, brand: e.brand, had: [], much: null, last: "" }, g = sumOf(e)[kind];
     const same = f.had.find((h) => h.unit === e.unit && h.serving === e.serving && h.grams === e.grams); // two of the same kind of amount make one: 100 g and 150 g is 250 g
-    if (same) same.amount = precise(same.amount + e.amount); else f.had.push({ ...e });
+    if (same) same.amount += e.amount; else f.had.push({ ...e });
     if (g != null) f.much = (f.much || 0) + g;
     foods.set(key, { ...f, last: [f.last, `${e.at || ""} ${String(i).padStart(4, "0")}`].sort()[1] });
   });
@@ -556,6 +572,9 @@ function grouped(list) { const m = new Map(); for (const e of list) { const k = 
 const finderHtml = (id, foodsOnly) => `<div class="find">${ICON.search}<input id="${id}-q" type="search" placeholder="Search foods and meals" aria-label="Search foods and meals" autocomplete="off" enterkeyhint="search">${ON_PHONE ? `<button data-do="scan" id="${id}-scan" aria-label="Scan a barcode">${ICON.scan}</button>` : ""}</div>
   ${foodsOnly ? "" : `<div class="seg" role="radiogroup" aria-label="Show">${[["meal", "Meals"], ["food", "Foods"]].map(([k, name]) => `<label><input type="radio" name="${id}-kind" value="${k}"${k === S.kind ? " checked" : ""}>${name}</label>`).join("")}</div>`}
   <div id="${id}-found"></div>`;
+
+// A box for a barcode, with the camera beside it. pre: "f" in the food form, "y" in Tried
+const codeBox = (key, pre, label, value) => `<div class="f"><label for="${pre}-${key}">${label}</label><div class="find"><input id="${pre}-${key}" value="${esc(value)}" autocomplete="off" inputmode="numeric">${ON_PHONE ? `<button data-do="scanInto" id="${pre}-scan" aria-label="Scan the barcode">${ICON.scan}</button>` : ""}</div></div>`;
 
 // The dots a row is dragged by. data: what moveRow() needs to know which one it is
 const gripHtml = (id, name, data) => `<button class="grip" ${data} id="${id}" aria-label="Move ${name}: drag it, or use the arrow keys">${ICON.grip}</button>`;
@@ -668,9 +687,10 @@ function askDelete(name, job, back, extra, more = "") {
   notATap(500); // a second tap by accident isn't an answer
 }
 /* Leaving with the cross, Escape or the phone's back gesture. Whatever you opened from a meal, such as the list to add from, goes back to
-   that meal, so you see what you added. Anywhere else it closes. The arrow goes back one screen */
+   that meal, so you see what you added. Scanning from a Barcode box goes back to that form, with what you typed. Anywhere else it closes. The arrow goes back one screen */
 const insideMeal = () => flow?.from === "meal" && !$("m-name");
-function leave() { if (insideMeal()) openMeal(); else closeSheet(); }
+const wayBack = () => (flow?.got ? goBack : insideMeal() ? openMeal : null);
+function leave() { const back = wayBack(); if (back) back(); else closeSheet(); }
 function closeSheet() {
   $("sheet").close();
   tidyUp();
@@ -689,6 +709,7 @@ function tidyUp() {
   draw();
 }
 const slotOptions = (now) => S.slots.filter((s) => !s.gone || s.id === now).map(({ id, name }) => `<option value="${esc(id)}"${id === now ? " selected" : ""}>${esc(name)}</option>`).join("");
+const goToBox = (id) => { const details = $(id).closest("details"); if (details) details.open = true; $(id).focus(); }; // one under "More details" has to be in sight first
 const fail = (id, text) => { $(id).textContent = text; $(id).hidden = false; $(id).scrollIntoView({ block: "nearest" }); };
 
 let toastTimer;
@@ -732,13 +753,13 @@ const toList = () => {
 };
 
 // A food was picked: ask how much, unless we're only tidying the Foods tab.
-// fresh is true when it was made a moment ago while logging. It's saved by then, so logging it is a separate choice.
+// fresh is true when it was made a moment ago while logging. It's saved by then, so logging it is a separate choice. note: what else to say on top
 const chooseNew = (food) => choose(food, true);
-function choose(food, fresh = false) {
+function choose(food, fresh = false, back = toList(), note = "") {
   if (flow.from === "foods") { closeSheet(); return toast(`${food.name} saved to your foods`); }
-  const making = flow.from === "meal", back = toList();
+  const making = flow.from === "meal";
   openAmount(food, {
-    slot: making ? "" : flow.slot, button: making ? `Add to ${esc(thisMeal())}` : "", back, fresh: fresh && !making,
+    slot: making ? "" : flow.slot, button: making ? `Add to ${esc(thisMeal())}` : "", back, note, fresh: fresh && !making,
     done(amount, unit, slot) {
       if (making) { flow.draft.items.push(itemOf(food, amount, unit)); openMeal(); } else { closeSheet(); logFood(food, amount, unit, slot); }
     },
@@ -747,10 +768,10 @@ function choose(food, fresh = false) {
 }
 
 /* How much of something. done(amount, unit, slot) runs when it's confirmed.
-   button: its words, or empty for "Log to Breakfast". fresh: the food is new, so say it's saved and offer to stop there. remove() adds a Remove button. edited(food) adds a link to the food's details. */
+   button: its words, or empty for "Log to Breakfast". note: words on top. fresh: the food is new, so say it's saved and offer to stop there. remove() adds a Remove button. edited(food) adds a link to the food's details. */
 function openAmount(food, options) {
   const { amount, unit = "serving" } = options.amount == null ? startOf(food) : options;
-  const { slot = "", button = "", back = null, more = "", fresh, done, remove, edited, meal, foodId = food.id } = options;
+  const { slot = "", button = "", back = null, more = "", note = "", fresh, done, remove, edited, meal, foodId = food.id } = options;
   // Ways to count it. Foods whose serving is just a weight are simply weighed, and "1 tablespoon" is a spoon rather than a serving.
   const weighed = isWeighed(food), own = servingSpoon(food);
   const units = [
@@ -760,7 +781,7 @@ function openAmount(food, options) {
   ];
   const chosen = unit !== "serving" ? unit : weighed ? "g" : own || "serving", first = unit === "serving" && weighed ? amount * food.grams : amount;
   screen({ food, done, remove, edited, foodId, meal, reopen: () => openAmount(food, options) });
-  sheet(food.name, `${fresh ? `<p class="flag">Saved to your foods. Did you eat some? Log it here.</p>` : ""}${food.brand || food.shop || cameFrom(food) ? `<p>${esc([food.brand, food.shop, cameFrom(food)].filter(Boolean).join(" · "))}</p>` : ""}${meal ? "" : triedFlag({ ...food, id: foodId })}
+  sheet(food.name, `${fresh ? `<p class="flag">Saved to your foods. Did you eat some? Log it here.</p>` : ""}${note ? `<p class="flag">${esc(note)}</p>` : ""}${food.brand || food.shop || cameFrom(food) ? `<p>${esc([food.brand, food.shop, cameFrom(food)].filter(Boolean).join(" · "))}</p>` : ""}${meal ? "" : triedFlag({ ...food, id: foodId })}
     <p class="live"><b id="n-kcal"></b>calories</p><dl class="mini" id="n-rest"></dl>
     <div class="step"><button data-do="less" aria-label="Less">${ICON.minus}</button><input id="amt" inputmode="decimal" autocomplete="off" value="${round(first, 2)}" aria-label="How much"><button data-do="more" aria-label="More">${ICON.plus}</button></div>
     ${units.length === 1 ? `<input type="radio" name="unit" value="${units[0][0]}" checked hidden><p class="lab" style="text-align:center">${units[0][1]}</p>`
@@ -790,27 +811,30 @@ function live() {
 }
 
 /* The food form: for typing in, checking what an AI read, and editing.
-   onSave(food) decides what happens next. Without it, the food is saved and then after(food) runs. */
-function openForm(food, { title = "Create food", id, photo, back = null, onSave, after = chooseNew, note = "" } = {}) {
-  screen({ base: food, id, onSave, after, again: (now) => openForm(now, { title, id, photo, back, onSave, after, note }) });
+   onSave(food) decides what happens next. Without it, the food is saved and then after(food) runs.
+   product: creating from a scan or Search online. missed: nothing looked like it, so there's a quiet way to say that it is one of yours. */
+function openForm(food, { title = "Create food", id, photo, back = null, onSave, after = chooseNew, note = "", missed = false, product = !!flow?.code } = {}) {
+  screen({ base: food, id, onSave, after, product, again: (now) => openForm(now, { title, id, photo, back, onSave, after, note, missed, product }) });
   const text = (key, label, value, more = "") => `<label class="f">${label}<input id="f-${key}" value="${esc(value)}" autocomplete="off" ${more}></label>`;
   const number = (key, label, value) => text(key, label, value, 'inputmode="decimal"');
   const site = siteOf(food.source), opens = startOf(food);
   sheet(title, `${photo ? `<img class="thumb" src="${photo}" alt="The photo you chose">` : ""}
     ${note ? `<p class="flag">${esc(note)}</p>` : ""}${triedFlag({ ...food, id })}${food.estimated ? `<p class="flag">These numbers are estimates. Check them before you save.</p>` : ""}
     ${site ? `<p class="flag">Found on <a href="${esc(food.source)}" target="_blank" rel="noopener">${esc(site.replace(/^world\./, ""))}</a>. Check it against the label. <button class="txt" data-do="editSource" id="f-relink">Change link</button></p>` : ""}
+    ${missed ? `<p><button class="txt" data-do="oneOfMine" id="f-mine">It's one of my foods</button></p>` : ""}
     ${text("name", "Name", food.name)}${text("brand", "Brand, if any", food.brand)}${text("shop", "Bought at, if you like", food.shop, 'placeholder="Supermarket"')}
     ${text("serving", "One serving is", food.serving, 'placeholder="1 slice"')}
     <div class="two">${number("grams", "Size of that serving", food.grams)}<label class="f">In<select id="f-measure"><option value="g">grams</option><option value="ml"${weightUnit({ serving: "", ...food }) === "ml" ? " selected" : ""}>ml</option></select></label></div>
     <div class="two">${number("start", "Opens at", opens.amount)}<label class="f">In<select id="f-startin"><option value="${opens.unit}"></option></select></label></div>
     <div class="two">${number("kcal", "Calories", food.kcal)}<label class="f">In<select id="f-unit"><option value="kcal">calories</option><option>kJ</option></select></label></div>
+    ${food.suggested != null && food.kcal == null ? `<div class="sum" id="f-estimate">From macros <button class="sec" data-do="useCalories">Use ${show(food.suggested)} calories</button></div>` : ""}
     <div class="three">${number("protein", "Protein, g", food.protein)}${number("carbs", "Carbs, g", food.carbs)}${number("fat", "Fat, g", food.fat)}</div>
     <h3 class="lab">Teaspoons and tablespoons</h3>
     <div class="two">${number("tea", '1 teaspoon, <span class="u">g</span>', food.spoon && round(food.spoon / 3, 1))}${number("spoon", '1 tablespoon, <span class="u">g</span>', food.spoon)}</div>
     <div class="sum" id="f-size" role="status"></div>
     <button class="sec" data-do="askSpoon" id="f-ask">Check with ${S.ai?.name || "AI"}</button>
     <details><summary>More details</summary><div class="two">${number("fibre", "Fibre, g", food.fibre)}${number("sugar", "Sugar, g", food.sugar)}${number("satfat", "Saturated fat, g", food.satfat)}${number("sodium", "Sodium, mg", food.sodium)}</div>
-      ${text("barcode", "Barcode", food.barcode, 'inputmode="numeric"')}${text("source", "Web link, where the numbers are from", food.source, 'inputmode="url" placeholder="https://"')}</details>
+      ${codeBox("barcode", "f", "Barcode", food.barcode)}${text("source", "Web link, where the numbers are from", food.source, 'inputmode="url" placeholder="https://"')}</details>
     ${id || food.basic ? `<p style="padding-top:12px"><button class="txt" data-do="shareFood" id="f-share">Share this food</button></p>${flow.from === "foods" ? `<p><button class="txt" data-do="noteFood" id="f-note">${triedOf(S.tried, { ...food, id: id || food.id }) ? "Change your note" : "Add a note"}</button></p>` : ""}` : ""}
     <p class="err" id="f-err" role="alert" hidden></p>`,
   `${id ? `<button class="txt bad" data-do="askDeleteFood" id="f-delete">Delete</button>` : ""}<button class="pri" data-do="saveForm">${onSave ? "Done" : "Save"}</button>`, back);
@@ -830,7 +854,7 @@ function startBox() {
   select.innerHTML = units.map(([u, word]) => `<option value="${u}"${u === now ? " selected" : ""}>${word}</option>`).join("");
   if (now !== was && !f.grams) box.dataset.auto = "1"; // the size was taken away, so grams mean nothing any more
   if (box.dataset.auto) box.value = now === "g" ? f.grams : 1;
-  else if (now !== was && num(box.value)) box.value = precise(now === "g" ? num(box.value) * f.grams : num(box.value) / f.grams);
+  else if (now !== was && num(box.value)) box.value = now === "g" ? num(box.value) * f.grams : num(box.value) / f.grams;
   select.dataset.unit = now;
 }
 // The serving's words and its size say the same weight: changing one changes the other
@@ -848,7 +872,7 @@ function spoonBoxes(from) {
   const tea = $("f-tea"), table = $("f-spoon"), serving = $("f-serving").value, ml = $("f-measure").value === "ml";
   const set = (size) => { table.value = size ? round(size, 1) : ""; tea.value = size ? round(size / 3, 1) : ""; };
   const fixed = spoonInServing({ serving, grams: num($("f-grams").value) || gramsIn(serving) }), known = fixed || (ml ? 15 : 0);
-  if (from === "tea") table.value = num(tea.value) ? round(num(tea.value) * 3, 1) : "";
+  if (from === "tea") table.value = num(tea.value) ? scaledBy(num(tea.value), 3) : "";
   else if (from === "spoon") tea.value = num(table.value) ? round(num(table.value) / 3, 1) : "";
   else if (fixed || from === "measure" || table.dataset.auto || !table.value) { set(known); table.dataset.auto = known ? "1" : ""; }
   if (from === "tea" || from === "spoon") table.dataset.auto = "";
@@ -863,17 +887,35 @@ function spoonBoxes(from) {
   const about = !found || fixed || ml ? "" : `<small>${found.site ? `From <a href="${esc(found.source)}" target="_blank" rel="noopener">${esc(found.site)}</a>` : "A typical weight, for a level spoon"}</small>`;
   paint($("f-size"), text && `<span>${esc(text)}${about}</span>${about && num(table.value) !== found.grams ? `<button class="sec" data-do="useSpoon" id="f-use">Use ${showAmount(found.grams)} g</button>` : ""}`);
 }
+function spoonStatus(size, busy = false) {
+  flow.size = size;
+  $("f-ask").disabled = busy;
+  $("f-ask").textContent = busy ? "Checking…" : `Check with ${S.ai.name}`;
+  spoonBoxes();
+}
 // "example.com" from a web address, or empty when it isn't one
 const siteOf = (address) => { try { return /^https?:/.test(address) ? new URL(address).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
 // A food's details as typed so far, to come back to after another screen
 const formNow = () => ({ ...pick(flow.base, ["id", "basic"]), ...readForm() });
+// Keep the actual controls while the scanner or food list is open. Reading them for saving would convert kJ and lose unfinished numbers.
+function keepForm() {
+  const form = { ...flow, stop: null }, back = goBack, title = $("sh-t").textContent, foot = $("sh-f").innerHTML;
+  const body = [...$("sh-b").childNodes], top = $("sh-b").scrollTop;
+  return () => {
+    screen(form);
+    sheet(title, "", foot, back);
+    $("sh-b").replaceChildren(...body);
+    if ($("f-ask")?.disabled) spoonStatus({}); // leaving the form cancelled the check
+    $("sh-b").scrollTop = top;
+  };
+}
 function readForm() {
   const text = (key) => $("f-" + key).value.trim(), number = (key) => num(text(key));
   const link = text("source"), energy = number("kcal"), serving = text("serving") || "1 serving", size = formServing(), inGrams = $("f-startin").value === "g", start = $("f-start").dataset.auto ? null : (number("start") || 0) / (inGrams ? size.grams : 1);
   return {
     source: link && !/^https?:\/\//i.test(link) ? "https://" + link : link, barcode: text("barcode").replace(/\D/g, ""), name: text("name"), brand: text("brand"), shop: text("shop"), serving: spellSpoons(serving),
     grams: number("grams") || gramsIn(serving), liquid: $("f-measure").value === "ml" || null, spoon: ($("f-spoon").dataset.auto ? null : number("spoon")) || null,
-    kcal: energy == null ? null : precise($("f-unit").value === "kJ" ? energy / KJ_PER_KCAL : energy),
+    kcal: energy == null ? null : $("f-unit").value === "kJ" ? energy / KJ_PER_KCAL : energy,
     ...Object.fromEntries(NUTRIENTS.slice(1).map((k) => [k, number(k)])),
     start: start > 0 && start !== 1 ? start : null, startIn: inGrams && !isWeighed(size) ? "g" : null,
   };
@@ -1008,7 +1050,7 @@ function openFolderForm(folder, saved, back) {
 // Every way to make one, on one screen. The photo buttons only show when an AI that can read them is connected.
 // note says why a scanned barcode ended up here.
 function openNew(note = "") {
-  screen({ ways: true });
+  screen({ ways: true, here: () => openNew(note) });
   const { code } = flow, camera = !!S.ai?.photos, scan = ON_PHONE && !code;
   const input = (id, more) => `<input class="file" type="file" id="${id}" ${more}>`;
   // the first way there is becomes the main button
@@ -1019,17 +1061,18 @@ function openNew(note = "") {
     () => `<button class="sec" data-do="paste" id="new-paste">${ICON.paste}Paste text</button>`].filter(Boolean);
   sheet("Create food", `${code ? `<p class="flag">${note} Save the food here once, and next time its barcode finds it.</p>` : ""}
     <p>This keeps a food in your list. Log it when you eat it.</p>
-    <div class="new">${others.map((way) => way("sec")).join("")}</div>
+    <div class="new">${code && S.foods?.length ? `<button class="sec" data-do="oneOfMine" id="new-mine">${ICON.search}It's one of my foods</button>` : ""}${others.map((way) => way("sec")).join("")}</div>
     <p class="err" id="p-err" role="alert" hidden></p>`, main("pri"), toList(), "short");
 }
 
 /* Scanning: looks in your own foods first, then in Open Food Facts. A barcode can also be typed. */
-function openScan() {
-  const back = flow?.ways ? openNew : toList();
-  screen({ code: "" });
+function openScan() { openCamera(flow?.ways ? openNew : toList()); }
+// got(code): for a Barcode box, which only wants the number
+function openCamera(back, got) {
+  screen(got ? { got } : { code: "" });
   sheet("Scan a barcode", `<div class="cam" id="cam-box"><video id="cam" playsinline muted></video></div><p id="cam-note" role="status">Point the camera at the barcode.</p>
     <label class="f">Or type the number under it<input id="code" inputmode="numeric" autocomplete="off"></label>
-    <p class="err" id="c-err" role="alert" hidden></p>`, `<button class="pri" data-do="typedCode">Find it</button>`, back);
+    <p class="err" id="c-err" role="alert" hidden></p>`, `<button class="pri" data-do="typedCode">${got ? "Use barcode" : "Find it"}</button>`, back);
   const mine = flow, stopper = new AbortController();
   mine.stop = () => stopper.abort(); // leaving this screen turns the camera off
   watchForBarcode($("cam"), stopper.signal).then((code) => { navigator.vibrate?.(60); if (flow === mine) findCode(code); }, (e) => {
@@ -1038,15 +1081,46 @@ function openScan() {
     $("cam-note").textContent = e?.code === "unsupported" ? "This browser can't scan barcodes. Type the number instead." : "The camera isn't available. Allow it for this app in your settings, or type the number instead.";
   });
 }
+const withCode = (code) => byUsed(S.foods).find((f) => sameBarcode(f.barcode, code)); // two shops can sell the same one: the last used
 async function findCode(code) {
+  if (flow.got) return flow.got(code);
   if (flow.from === "tried") return findTried(code);
-  const own = S.foods.find((f) => sameBarcode(f.barcode, code));
-  if (own) return flow.from === "foods" ? openForm(own, { title: "Edit food", id: own.id }) : choose(own);
+  const own = withCode(code);
+  if (own) return known(own);
   const food = await online("Looking it up", openScan, (signal) => foodByBarcode(code, signal), { code });
-  if (food === undefined) return; // you left, or it couldn't be reached
-  if (food?.kcal != null) return openForm(food, { title: "Check the details", back: openScan });
-  if (food) flow.q = food.name; // "Type it in" starts from this name
-  openNew(food ? "Open Food Facts knows this product, but not its nutrition." : "That barcode isn't in Open Food Facts yet.");
+  if (food !== undefined) meet(code, food, openScan, true); // undefined: you left, or it couldn't be reached
+}
+// One of your foods. What comes next depends on where you are: how much, to log it or for a meal, or its details in Foods
+const known = (food, back, note) => (flow.from === "foods" ? openForm(food, { title: "Edit food", id: food.id, back, note }) : choose(food, false, back, note));
+/* A product with a barcode that none of your foods has. food: what Open Food Facts knows, or null. When one of yours looks like it, it asks first, because saving it again
+   would make a second one. scanned: the barcode was read from your pack, and not only found in a search */
+function meet(code, food, back, scanned = false) {
+  const likely = food ? lookAlikes(food, S.foods) : [];
+  const create = (from, missed) => {
+    if (food?.kcal != null || food?.suggested != null) return openForm(food, { title: "Check the details", back: from, missed, product: true });
+    if (food) flow.q = food.name; // "Type it in" starts from this name
+    openNew(food ? "Open Food Facts knows this product, but not its nutrition." : "That barcode isn't in Open Food Facts yet.");
+  };
+  const ask = { code, scanned, likely, back, none: () => create(() => openMatch(ask)) };
+  if (likely.length) openMatch(ask); else create(back, scanned && S.foods.length > 0);
+}
+/* Which of your foods is it? Tapping one gives it the barcode and nothing else, so what Open Food Facts says never replaces your numbers.
+   ask: {code, scanned, likely, back, none}, as in meet(). Without none() you said yourself that it's one of yours, so it only asks which */
+function openMatch(ask) {
+  const { scanned, back, none } = ask;
+  screen({ ask });
+  limit = 60;
+  sheet(none ? "Is it one of your foods?" : "Which food is it?", `<p>${!none ? "Tap it, and next time scanning finds it." : scanned ? "This barcode is new here. Tap the food, and next time scanning finds it." : "You may have this one already. Tap it to use yours."}</p>
+    <div class="find" style="margin-top:12px">${ICON.search}<input id="is-q" type="search" placeholder="Search your foods" aria-label="Search your foods" autocomplete="off" enterkeyhint="search"></div>
+    <div id="is-found"></div>`, none ? `<button class="sec" data-do="noneOfMine" id="is-none">No, create food</button>` : "", back);
+  draw();
+}
+function matchHtml(typed) {
+  const q = typed.trim(), { likely } = flow.ask, looks = new Set(likely.map((f) => f.id)), mine = new Set(S.foods.map((f) => f.id));
+  const row = (f) => `<li><button class="row" data-do="thisOne" data-id="${esc(f.id)}" id="is-${esc(f.id)}"><span>${esc(f.name)}<small>${esc([f.brand, f.shop, servingText(f), cameFrom(f)].filter(Boolean).join(" · "))}</small></span><b>${show(f.kcal)}${macroShort(f)}</b></button></li>`;
+  const part = (title, list) => (list.length ? `${headed(title)}<ul>${list.slice(0, limit).map(row).join("")}</ul>${list.length > limit ? `<button class="txt" data-do="showMore" id="is-more">Show more</button>` : ""}` : "");
+  if (!q) return part("Looks like", likely) + part(likely.length ? "Your other foods" : "Your foods", byUsed(S.foods).filter((f) => !looks.has(f.id)));
+  return part("Yours", search(S.foods, q)) + part("Everyday foods", search(STARTERS.filter((f) => !mine.has(f.id)), q).slice(0, 15)) || `<p class="note">Nothing matches “${esc(q)}”.</p>`;
 }
 // Asks Open Food Facts, with a waiting screen meanwhile. Gives back undefined when you left, or when it couldn't be reached.
 async function online(title, back, work, extra) {
@@ -1130,7 +1204,7 @@ function openTried(t, back = null) {
     <div class="seg" style="--n:3" role="radiogroup" aria-label="Buy it again?">${AGAIN.map(([k, words]) => `<label><input type="radio" name="again" value="${k}"${k === t.again ? " checked" : ""}>${words}</label>`).join("")}</div>
     <h3 class="lab">Why? Tick any</h3><div class="seg any" role="group" aria-label="Why">${S.reasons.map(({ id, name, gone }) => { const on = (t.why || "").split(" ").includes(id); return gone && !on ? "" : `<label><input type="checkbox" name="why" value="${esc(id)}"${on ? " checked" : ""}>${esc(name)}</label>`; }).join("")}</div>
     <p class="miss"><button class="txt" data-do="editReasons" id="y-reasons">Add or rename reasons</button></p>
-    <label class="f">Note<textarea id="y-note" rows="2">${esc(t.note)}</textarea></label>${text("shop", "Bought at, if you like", t.shop)}${text("barcode", "Barcode, if you like", t.barcode, 'inputmode="numeric"')}
+    <label class="f">Note<textarea id="y-note" rows="2">${esc(t.note)}</textarea></label>${text("shop", "Bought at, if you like", t.shop)}${codeBox("barcode", "y", "Barcode, if you like", t.barcode)}
     <p class="err" id="y-err" role="alert" hidden></p>`, `${t.id ? `<button class="txt bad" data-do="deleteTried" id="y-delete">Delete</button>` : ""}<button class="pri" data-do="saveTried">Save note</button>`, back);
 }
 function readTried() {
@@ -1146,7 +1220,7 @@ function offerFoods() {
 const noteAbout = (food, back) => openTried(triedOf(S.tried, food) || { ...pick(food, ["name", "brand", "shop", "barcode"]), food: food.id }, back);
 // A barcode scanned in Tried: your note about it, or a new one with its name filled in
 async function findTried(code) {
-  const known = S.tried.find((t) => sameBarcode(t.barcode, code)), own = S.foods.find((f) => sameBarcode(f.barcode, code));
+  const known = S.tried.find((t) => sameBarcode(t.barcode, code)), own = withCode(code);
   if (known || own) return known ? openTried(known, openScan) : noteAbout(own, openScan);
   const blank = () => openTried({ barcode: code }, openScan);
   const found = await online("Looking it up", blank, (signal) => foodByBarcode(code, signal)); // with no connection you type the name
@@ -1429,14 +1503,14 @@ const act = {
   },
   water() {
     screen();
-    sheet("Water", `<label class="f" style="padding:0">Water on this day, ml<input id="w-ml" inputmode="decimal" autocomplete="off" value="${round((S.day?.water || 0) + waterIn(S.day?.entries || []), 1) || ""}"></label><p class="err" id="w-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveWater">Save</button>`, null, "short");
+    sheet("Water", `<label class="f" style="padding:0">Water on this day, ml<input id="w-ml" inputmode="decimal" autocomplete="off" value="${(S.day?.water || 0) + waterIn(S.day?.entries || []) || ""}"></label><p class="err" id="w-err" role="alert" hidden></p>`, `<button class="pri" data-do="saveWater">Save</button>`, null, "short");
     $("w-ml").select();
   },
   saveWater() {
-    const ml = num($("w-ml").value) || 0, logged = round(waterIn(S.day?.entries || []), 1);
+    const ml = num($("w-ml").value) || 0, logged = waterIn(S.day?.entries || []);
     if (ml < logged) return fail("w-err", `${show(logged)} ml is in what you logged. Change it there.`);
     closeSheet();
-    changeDay(S.date, (day) => { day.water = Math.max(0, precise(ml - waterIn(day.entries))); });
+    if (ml !== (S.day?.water || 0) + logged) changeDay(S.date, (day) => { day.water = Math.max(0, ml - waterIn(day.entries)); });
   },
 
   // finding and adding
@@ -1453,15 +1527,32 @@ const act = {
     const code = $("code").value.replace(/\D/g, "");
     if (goodBarcode(code)) findCode(code); else fail("c-err", code ? "That number doesn't look right. Check it against the packet." : "Type the number under the barcode.");
   },
+  // the camera beside a Barcode box. Both ways back open the form as you left it, at that box
+  scanInto() {
+    const form = keepForm(), box = $("f-barcode") || $("y-barcode");
+    const back = () => { form(); box.scrollIntoView({ block: "center" }); };
+    openCamera(back, (barcode) => { back(); box.value = barcode; if ($("f-name")) flow.product = true; });
+  },
+  // which of your foods a barcode belongs to
+  oneOfMine() { const { code, here } = flow; openMatch({ code, scanned: true, likely: [], back: $("f-name") ? keepForm() : here }); },
+  noneOfMine() { flow.ask.none(); },
+  async thisOne(el) {
+    const { ask } = flow, mine = flow, food = findFood(el.dataset.id), again = () => openMatch(ask);
+    // one that was only found in a search may be of another pack, so it never takes the place of a barcode the food has
+    if (!ask.scanned && (food.barcode || !goodBarcode(ask.code))) return known(food, again);
+    const linked = await linkCode(food, ask.code);
+    if (linked && flow === mine) known(linked.food, async () => { const here = flow; if ((await linked.undo()) && flow === here) again(); }, "Its barcode is saved. Next time, scanning finds it."); // the wrong one? Back takes it off again
+  },
   async searchOnline() {
     const q = typedNow(), again = flow ? () => openList(q) : closeSheet;
     const found = await online(`Searching for “${q}”`, again, (signal) => foodsByName(q, signal));
     if (found?.length) openFound(q, found); else if (found) { again(); toast(`Open Food Facts has nothing called “${q}”.`); }
   },
   async onlineFood(el) {
-    const { q, found } = flow, again = () => openFound(q, found);
-    const food = await online("Opening it", again, (signal) => foodByBarcode(el.dataset.code, signal));
-    if (food?.kcal != null) openForm(food, { title: "Check the details", back: again }); else if (food !== undefined) { again(); toast("That one has no nutrition values. Pick another."); }
+    const { q, found } = flow, { code } = el.dataset, again = () => openFound(q, found), own = withCode(code);
+    if (own) return known(own, again, "You already have this one.");
+    const food = await online("Opening it", again, (signal) => foodByBarcode(code, signal));
+    if (food?.kcal != null || food?.suggested != null) meet(code, goodBarcode(code) ? food : { ...food, barcode: "" }, again); else if (food !== undefined) { again(); toast("That one has no nutrition values. Pick another."); }
   },
   paste: () => openPaste(),
   typeIn() { const name = typedNow() || flow?.q || ""; screen(); openForm({ name, barcode: flow.code }, { back: openNew }); $(name ? "f-serving" : "f-name").focus(); },
@@ -1498,7 +1589,7 @@ const act = {
   less() { step(-1); },
   amountDone() {
     const n = amountNow();
-    if (n > 0) flow.done(precise(n), unitNow(), $("a-slot")?.value); else fail("a-err", "Enter how much you had.");
+    if (n > 0) flow.done(n, unitNow(), $("a-slot")?.value); else fail("a-err", "Enter how much you had.");
   },
   amountRemove() { flow.remove(); },
   editFood(el) {
@@ -1530,15 +1621,27 @@ const act = {
   },
 
   // the food form
-  editSource() { $("f-source").closest("details").open = true; $("f-source").focus(); $("f-source").select(); },
+  useCalories() {
+    $("f-unit").value = "kcal";
+    $("f-kcal").value = caloriesFromMacros(readForm());
+    $("f-estimate").hidden = true;
+    $("f-err").hidden = true;
+  },
+  editSource() { goToBox("f-source"); $("f-source").select(); },
   async saveForm() {
     const food = readForm(), { id, onSave, after } = flow, mine = flow;
     if (!food.name) return fail("f-err", "Give the food a name."), $("f-name").focus();
     if (food.kcal == null) return fail("f-err", "Enter the calories, or the kJ."), $("f-kcal").focus();
-    if (food.source && !/\./.test(siteOf(food.source))) return fail("f-err", "That web link doesn't look right. Paste the whole address, or leave it empty."), $("f-source").focus();
+    if (food.source && !/\./.test(siteOf(food.source))) return fail("f-err", "That web link doesn't look right. Paste the whole address, or leave it empty."), goToBox("f-source");
+    // only a barcode that's new or changed is checked, so a food you already have can always be saved. The same product from two shops is two foods with one barcode
+    if (food.barcode && food.barcode !== S.foods.find((f) => f.id === id)?.barcode) {
+      const other = S.foods.find((f) => f.id !== id && sameBarcode(f.barcode, food.barcode) && foodKey(f) !== foodKey(food));
+      if (!goodBarcode(food.barcode) || other) return fail("f-err", other ? `That's the barcode of ${other.name}. Check it, or leave it empty.` : "That barcode doesn't look right. Check it against the packet, or leave it empty."), goToBox("f-barcode");
+    }
     const said = gramsIn(food.serving);
     if (said && food.grams && Math.abs(said - food.grams) > said * 0.02) return fail("f-err", `The serving says ${showAmount(said)}, but its size is ${showAmount(food.grams)}. Make them the same.`), $("f-grams").focus();
     if (food.spoon && !food.grams) return fail("f-err", "Enter the size of that serving too, so spoons can be worked out."), $("f-grams").focus();
+    if (!id && flow.product && wouldReplace(food)) return fail("f-err", ALREADY_SAVED);
     if (onSave) return onSave(food);
     const saved = await keepFood(food, id);
     if (saved && flow === mine) after(saved);
@@ -1546,19 +1649,18 @@ const act = {
   // asks what a tablespoon of this food weighs. The answer is only a suggestion until you tap Use.
   async askSpoon() {
     const name = $("f-name").value.trim(), brand = $("f-brand").value.trim(), mine = flow, stopper = new AbortController();
-    const tell = (size, busy) => { mine.size = size; $("f-ask").disabled = busy; $("f-ask").textContent = busy ? "Checking…" : `Check with ${S.ai.name}`; spoonBoxes(); };
-    if (!name) return tell({ note: "Type the food's name first." }, false), $("f-name").focus();
+    if (!name) return spoonStatus({ note: "Type the food's name first." }), $("f-name").focus();
     mine.stop = () => stopper.abort(); // leaving the form cancels it
-    tell({ note: `${S.ai.name} is checking. This can take up to a minute.` }, true);
+    spoonStatus({ note: `${S.ai.name} is checking. This can take up to a minute.` }, true);
     let size;
     try {
-      const reply = await S.ai.json(askSpoonSize(`${brand} ${name}`.trim()), { ...(S.ai.web ? { webSearch: true } : {}), signal: stopper.signal }), grams = round(Number(reply?.grams) || 0, 1);
+      const reply = await S.ai.json(askSpoonSize(`${brand} ${name}`.trim()), { ...(S.ai.web ? { webSearch: true } : {}), signal: stopper.signal }), grams = Number(reply?.grams) || 0;
       // no food weighs more than about 25 g a tablespoon, so a bigger number is a mistake
       size = grams > 0 && grams <= 30 ? { found: { name, grams, source: reply.source, site: siteOf(reply.source) } } : { note: `${S.ai.name} couldn't find a spoon weight for ${name}.` };
     } catch (e) { size = e?.code === "cancelled" ? {} : { note: aiError(e, "That check didn't work. Try again.") }; }
     if (flow !== mine) return;
     mine.stop = null;
-    tell(size, false);
+    spoonStatus(size);
   },
   useSpoon() { $("f-spoon").value = flow.size.found.grams; spoonBoxes("spoon"); },
   askDeleteFood() {
@@ -1645,7 +1747,9 @@ const act = {
   async keepAll() {
     const { review: r } = flow, ticked = r.found.filter((f) => f.on), chosen = ticked.map((f) => f.food), name = r.name.trim(), mine = flow, saved = [];
     if (chosen.some((f) => !f.name)) return fail("r-err", "One food has no name. Tap Edit to add it.");
+    if (chosen.some((f) => f.kcal == null)) return fail("r-err", "Tap Edit to check the missing calories before saving.");
     if (r.together && !name) return fail("r-err", "Give the meal a name.");
+    if (flow.code && ticked.some(({ food, amount }) => !amount && wouldReplace(food))) return fail("r-err", ALREADY_SAVED);
     for (const { food, amount } of ticked) { // a food in a shared meal that you already have stays yours, with your numbers
       const f = (amount && S.foods.find((x) => sameFood(x, food))) || await keepFood(food); if (!f) return; saved.push(f);
     }
@@ -1983,15 +2087,20 @@ document.addEventListener("pointerdown", (e) => { pressedBeside = beside(e); });
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-do]"), low = el?.closest("#sh-f, #picks"), row = e.target.closest("#diary .row"); // asked first: the button may be gone afterwards
   if (el) act[el.dataset.do](el);
-  if (pressedBeside && beside(e) && insideMeal() && ($("add-q") || $("amt"))) openMeal(); // not from a form: what you typed there would be lost
+  if (pressedBeside && beside(e) && insideMeal() && ($("add-q") || $("is-q") || $("amt"))) openMeal(); // not from a form: what you typed there would be lost
   if (S.lit && !row) { S.lit = ""; draw(); } // a tap anywhere else takes the highlight away
   if (low && e.detail) notATap(500, e); // another button comes where this one was, so tapping twice by accident does nothing. detail is 0 for the Enter key
 });
 document.addEventListener("input", ({ target: t }) => {
   if (/^(add|lib)-q$/.test(t.id) && readCode(t.value) && S.foods) { const { value } = t; t.value = ""; if (openShared(value, toList())) return; } // a code pasted into a search
   if (t.id === "lib-q") S.picked = null;
-  if (/^(add|lib|tr)-q$/.test(t.id)) { limit = 60; draw(); }
+  if (/^(add|lib|tr|is)-q$/.test(t.id)) { limit = 60; draw(); }
   if (t.id === "amt") live();
+  if ($("f-estimate") && /^f-(kcal|protein|carbs|fat)$/.test(t.id)) {
+    const food = readForm();
+    $("f-estimate").hidden = food.kcal != null || MACROS.filter(([k]) => food[k] != null).length < 2;
+    $("f-estimate").querySelector("button").textContent = `Use ${show(caloriesFromMacros(food))} calories`;
+  }
   if (t.id === "f-serving" || t.id === "f-grams") { matchSize(t.id.slice(2)); startBox(); spoonBoxes(); }
   if (t.dataset.nameAt) flow.names[t.dataset.nameAt].name = t.value;
   if (t.id === "w-by") S.pour = t.value;
@@ -2309,9 +2418,9 @@ document.addEventListener("keydown", (e) => {
   else if (e.target.closest("dialog")) $("sh-f").querySelector(".pri")?.click();
   else e.target.blur(); // the targets in Settings save when you leave the box
 });
-// Escape, or the phone's back gesture. The browser may close the sheet without asking first, and then the meal opens again
-$("sheet").addEventListener("cancel", (e) => { if (e.target === $("sheet") && insideMeal()) { e.preventDefault(); openMeal(); } });
-$("sheet").addEventListener("close", () => { if (flow && !$("sheet").open) { if (insideMeal()) openMeal(); else tidyUp(); } });
+// Escape, or the phone's back gesture. The browser may close the sheet without asking first, and then the meal or the form opens again
+$("sheet").addEventListener("cancel", (e) => { const back = wayBack(); if (e.target === $("sheet") && back) { e.preventDefault(); back(); } });
+$("sheet").addEventListener("close", () => { if (flow && !$("sheet").open) { const back = wayBack(); if (back) back(); else tidyUp(); } });
 
 /* ---------- Starting up ---------- */
 let stopDay = null, lateTimer, soon;

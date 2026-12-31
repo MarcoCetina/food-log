@@ -5,6 +5,7 @@
 // Every food stores these for ONE serving: kcal, then grams, then sodium in milligrams.
 const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium"];
 const KJ_PER_KCAL = 4.184;
+const caloriesFromMacros = ({ protein, carbs, fat }) => 4 * (protein || 0) + 4 * (carbs || 0) + 9 * (fat || 0);
 const SODIUM_MG_PER_SALT_G = 1000 / 2.54; // labels in Japan and Europe give salt instead of sodium
 
 // The words labels, apps and AIs use for each field. Compared after splitKey() has tidied them.
@@ -34,7 +35,7 @@ const FIELD = new Map(Object.entries(WORDS).flatMap(([field, words]) => words.sp
 
 // "Protein (g)" -> {key: "protein", unit: "g"}, "servingSize" -> {key: "serving size", unit: ""}
 function splitKey(raw) {
-  const key = String(raw).replace(/kj/gi, "kj").replace(/kcal/gi, "kcal")
+  const key = String(raw).replace(/kj/gi, "kj").replace(/kcal/gi, "kcal").replace(/mL/g, "ml")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
   const m = /^(.+) (kcal|kj|mg|g|ml)$/.exec(key);
@@ -51,6 +52,7 @@ function num(v) {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v !== "string") return null;
   const s = v.replace("½", " 1/2").replace("¼", " 1/4").replace("¾", " 3/4").trim();
+  if (/^\d+(\.\d+)?e[+-]?\d+$/i.test(s)) return num(Number(s)); // a tiny value coming back from an input
   const frac = /^(?:(\d+)\s+)?(\d+)\s*\/\s*([1-9]\d*)/.exec(s);
   if (frac) return Number(frac[1] || 0) + frac[2] / frac[3];
   let t = /\d[\d.,]*/.exec(s)?.[0]?.replace(/[.,]+$/, "");
@@ -64,9 +66,17 @@ function num(v) {
 
 // The one way of rounding, for the whole app: a half goes up. The computer can hold 0.45 as 0.44999999999999996, which would go down, so that noise goes first
 const round = (n, places = 0) => Math.round(Number((n * 10 ** places).toPrecision(12))) / 10 ** places;
-// Saved values are exact: 0.013 g in a 1 g serving is 3.9 g in 300 g, so it can't become 0.01. This only drops the noise computers
-// add after the 7th digit (80.85000000000001). Rounding for the eye happens in one place: show().
-const precise = (n) => (n ? Number(n.toPrecision(7)) : n);
+// Multiply the decimal digits before placing the point. For example 1.4 g per 100 g in 33 g is 0.462 g.
+// Only the final result has to fit in a JavaScript number. A shift of -2 means per 100.
+function scaledBy(value, factor, shift = 0) {
+  if (!Number.isFinite(value) || !Number.isFinite(factor)) return value * factor * 10 ** shift;
+  const digits = (n) => {
+    const [text, power = 0] = String(n).split("e"), [whole, fraction = ""] = text.split(".");
+    shift += Number(power) - fraction.length;
+    return BigInt(whole + fraction);
+  };
+  return Number(`${digits(value) * digits(factor)}e${shift}`);
+}
 const clean = (v, max) => (v == null || typeof v === "object" ? "" : String(v).replace(/[*`]/g, "").replace(/\s+/g, " ").trim().slice(0, max));
 
 // The weight written inside a serving: "1 cup (250 ml)" -> 250, "2 biscuits" -> null
@@ -78,7 +88,7 @@ function gramsIn(serving) {
 // Teaspoon and tablespoon are always written in full: "2 tbsp" -> "2 tablespoons"
 const spellSpoons = (s) => String(s ?? "").replace(/([\d.,/½¼¾]+)?(\s*)(?<![a-z])(tbsps?|tblsps?|tbs|tsps?)\b\.?/gi, (_, n, gap, word) =>
   `${n ?? ""}${n ? " " : gap}${/^tb/i.test(word) ? "table" : "tea"}spoon${n && num(n) > 1 ? "s" : ""}`);
-const weightUnit = (f) => (f.liquid || /\bml\b|millilit/i.test(f.serving) ? "ml" : "g");
+const weightUnit = (f) => (f.liquid || /(?:^|[^a-z])mls?\b|millilit/i.test(f.serving) ? "ml" : "g");
 // What one level tablespoon of this food weighs (or its ml), or 0 if nobody knows. A teaspoon is a third of it.
 const spoonOf = (f) => (f.grams ? spoonInServing(f) || f.spoon || (weightUnit(f) === "ml" ? 15 : 0) : 0);
 // The same, worked out from a serving that is itself counted in spoons, such as "2 tablespoons" at 30 g. 0 for any other serving.
@@ -96,7 +106,7 @@ const servingSpoon = (f) => (f.grams && { table: "tbsp", tea: "tsp" }[/^(?:1 )?(
    raw: an object such as {name, calories, nutrition: {...}}, or a list of [label, value] pairs. */
 function tidyFood(raw) {
   if (!raw || typeof raw !== "object") return null;
-  let pairs, per100Only = false;
+  let pairs, per100Only = false, ml = false;
   if (Array.isArray(raw)) pairs = raw;
   else {
     const isGroup = (v) => v && typeof v === "object" && !Array.isArray(v) && !("value" in v);
@@ -105,6 +115,7 @@ function tidyFood(raw) {
     // when a reply has both "per serving" and "per 100 g" groups, the serving wins
     const used = groups.filter(([k]) => !(perServing && /100/.test(k)));
     per100Only = !perServing && used.some(([k]) => /100/.test(k));
+    ml = used.some(([k]) => /100[\s_-]*ml/i.test(k));
     pairs = [...Object.entries(raw).filter(([, v]) => !isGroup(v)), ...used.flatMap(([, v]) => Object.entries(v))]
       .map(([k, v]) => [k, v && typeof v === "object" && "value" in v ? `${v.value} ${v.unit ?? ""}` : v]);
   }
@@ -117,7 +128,8 @@ function tidyFood(raw) {
     const { key, unit } = splitKey(label);
     const field = FIELD.get(key);
     const written = typeof v === "string" ? /\d\s*(kcal|cal|kj|mg|g|ml)\b/i.exec(v)?.[1].toLowerCase() : "";
-    if (field === "name") keep("name", clean(v, 120));
+    if (key === "per100") { per100Only = true; ml ||= /100\s*ml/i.test(v); }
+    else if (field === "name") keep("name", clean(v, 120));
     else if (field === "brand") keep("brand", clean(v, 80));
     else if (field === "barcode") keep("barcode", clean(v, 40).replace(/\D/g, ""));
     else if (field === "source") keep("source", /^https?:\/\//.test(v) ? clean(v, 500) : null);
@@ -125,42 +137,44 @@ function tidyFood(raw) {
     else if (field === "liquid") keep("liquid", v === true || /^(true|yes)$/i.test(v) || null);
     else if (field === "spoon") keep("spoon", num(v) || null);
     else if (field === "unitWord") unitWord = clean(v, 30);
-    else if (field === "grams" || (field === "serving" && (unit === "g" || unit === "ml"))) keep("grams", num(v));
+    else if (field === "grams" || (field === "serving" && (unit === "g" || unit === "ml"))) { keep("grams", num(v)); ml ||= (written || unit) === "ml"; }
     else if (field === "serving") keep("serving", clean(v, 60));
     else if (field === "kj" || (field === "kcal" && (unit === "kj" || (written === "kj" && !/cal/i.test(v))))) kj ??= num(v);
     else if (field === "kcal") {
       const both = typeof v === "string" ? /([\d.,]+)\s*k?cal/i.exec(v) : null; // "870 kJ (208 kcal)"
       keep("kcal", num(both ? both[1] : v));
-    } else if (field === "sodium") keep("sodium", num(v) == null ? null : num(v) * ((written || unit) === "g" ? 1000 : 1));
+    } else if (field === "sodium") keep("sodium", num(v) == null ? null : (written || unit) === "g" ? scaledBy(num(v), 1000) : num(v));
     else if (field === "salt") salt ??= num(v) == null ? null : num(v) / ((written || unit) === "mg" ? 1000 : 1);
-    else if (field) keep(field, num(v) == null ? null : num(v) / (written === "mg" ? 1000 : 1));
+    else if (field) keep(field, num(v) == null ? null : num(v) / ((written || unit) === "mg" ? 1000 : 1));
   }
 
-  if (f.kcal == null && kj != null) f.kcal = kj / KJ_PER_KCAL;
   if (f.sodium == null && salt != null) f.sodium = salt * SODIUM_MG_PER_SALT_G;
   const macros = ["protein", "carbs", "fat"].filter((k) => f[k] != null).length;
-  if (f.kcal == null && macros < 2) return null;
-  if (f.kcal == null) { // no energy given: 4 kcal per g of protein and carbs, 9 per g of fat
-    f.kcal = 4 * (f.protein || 0) + 4 * (f.carbs || 0) + 9 * (f.fat || 0);
-    f.estimated = true;
-  }
+  if (f.kcal == null && kj == null && macros < 2) return null;
 
   if (/^[\d.,]+$/.test(f.serving || "") && unitWord) f.serving += " " + unitWord; // {serving_size: 30, serving_unit: "g"}
   f.grams ??= gramsIn(f.serving);
+  if (ml || /^ml$/i.test(unitWord)) f.liquid = true;
   if (per100Only) {
-    if (f.grams && f.grams !== 100) for (const k of NUTRIENTS) if (f[k] != null) f[k] *= f.grams / 100;
-    if (!f.grams) { f.grams = 100; f.serving = "100 g"; }
+    if (f.grams && f.grams !== 100) {
+      for (const k of NUTRIENTS) if (f[k] != null) f[k] = scaledBy(f[k], f.grams, -2);
+      if (kj != null) kj = scaledBy(kj, f.grams, -2);
+    }
+    if (!f.grams) { f.grams = 100; f.serving = "100 " + weightUnit(f); }
   }
+  if (f.kcal == null && kj != null) f.kcal = kj / KJ_PER_KCAL;
   const food = {
     name: spellSpoons(f.name), brand: f.brand || "",
-    serving: spellSpoons(f.serving) || (f.grams ? `${round(f.grams, 1)} g` : "1 serving"),
-    grams: f.grams > 0 ? precise(f.grams) : null,
+    serving: spellSpoons(f.serving) || (f.grams ? `${f.grams} ${weightUnit(f)}` : "1 serving"),
+    grams: f.grams > 0 ? f.grams : null,
   };
-  for (const k of NUTRIENTS) food[k] = f[k] == null ? null : precise(f[k]);
+  for (const k of NUTRIENTS) food[k] = f[k] ?? null;
+  // Keep the suggestion out of the saved numbers until Use is tapped.
+  if (food.kcal == null) food.suggested = caloriesFromMacros(f);
   if (f.barcode) food.barcode = f.barcode;
   if (f.source) food.source = f.source;
   if (f.estimated) food.estimated = true;
-  if (f.spoon) food.spoon = round(f.spoon, 1);
+  if (f.spoon) food.spoon = f.spoon;
   if (f.liquid) food.liquid = true; // its size is in ml, not grams
   return food;
 }
@@ -208,6 +222,8 @@ function readTable(text) {
       const at = lines.findIndex((l) => csvCells(l, sep).filter(fieldOf).length >= 2 && !/\d/.test(l));
       if (at >= 0) { rows = lines.slice(at).map((l) => csvCells(l, sep)); break; }
       if (sep === "\t" && lines.filter((l) => l.includes("\t")).length >= 2) { rows = lines.filter((l) => l.includes("\t")).map((l) => csvCells(l, sep)); break; }
+      const header = lines.findIndex((l) => csvCells(l, sep).slice(1).some((c) => /^per\s+100\s*(g|ml)\b/i.test(c)));
+      if (header >= 0) { rows = lines.slice(header).map((l) => csvCells(l, sep)); break; }
     }
   }
   if (rows.length < 2) return [];
@@ -223,7 +239,7 @@ function readTable(text) {
   const label = (i) => (hasHead ? head[i] || "" : "");
   const body = hasHead ? rows.slice(1) : rows;
   const cols = [...Array(Math.max(...rows.map((r) => r.length))).keys()].slice(1).filter((i) => !/%|daily|\brdi\b|\bdi\b/i.test(label(i)));
-  const per100 = cols.find((i) => /100\s*(g|ml)/i.test(label(i)));
+  const per100 = cols.find((i) => /100\s*(g|ml)/i.test(label(i)) && !/serv|portion/i.test(label(i)));
   const serving = cols.find((i) => i !== per100 && /serv|portion|\bper\b/i.test(label(i)));
   // several columns that are neither are several foods, named by their headings
   const pick = cols.length < 2 || per100 != null || serving != null ? [serving ?? per100 ?? cols[0]] : cols;
@@ -231,7 +247,8 @@ function readTable(text) {
     const pairs = body.map((r) => [r[0], r[i]]);
     if (pick.length > 1) pairs.push(["name", label(i)]);
     // "Per serving (30 g)" and "Per 100 g" headings say what the serving is
-    if (gramsIn(label(i))) pairs.push(["serving", label(i).replace(/^.*?\bper\b\s*/i, "").replace(/^(?:serving|portion)\s*\(?([^)]*)\)?$/i, "$1")]);
+    if (i === per100) pairs.push(["per100", label(i)]);
+    else if (gramsIn(label(i))) pairs.push(["serving", label(i).replace(/^.*?\bper\b\s*/i, "").replace(/^(?:serving|portion)\s*\(?([^)]*)\)?$/i, "$1")]);
     return pairs;
   });
 }
@@ -252,6 +269,10 @@ function readLines(text) {
       s = s.slice(intro[0].length);
     }
     if (!s) continue;
+    if (/^(?:nutrition(?:al information)?\s+)?per\s*100\s*(g|ml)\s*:?$/i.test(s) && !cur.some(([k]) => isNutrient(fieldOf(k)))) {
+      add("per100", s);
+      continue;
+    }
     const pair = /^([^:：=]{1,45}?)\s*[:：=]\s*(.+)$/.exec(s);                      // Protein: 12 g
     const label = /^([a-z][a-z ()/-]*?)\s+([<~≈]?\s*\d.*)$/i.exec(s);               // Protein 12 g
     const value = /^[<~≈]?\s*([\d.,]+)\s*(kcal|calories|cal|kj|mg|g)?\s*(?:of\s+)?([a-z][a-z ]*)?$/i.exec(s); // 12 g protein
@@ -294,7 +315,13 @@ function readAmount(text) {
 const myId = (id) => (!id ? null : /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ? id : "my-" + id);
 const ownFood = ({ opens, ...f }) => {
   const at = readAmount(opens);
-  return { ...f, id: myId(f.id), ...(!at ? {} : at.unit === "serving" ? { start: at.amount } : { start: at.amount / f.grams, ...(isWeighed(f) ? {} : { startIn: "g" }) }) };
+  const food = { ...f, id: myId(f.id) };
+  if (at?.unit === "serving") food.start = at.amount;
+  else if (at && f.grams && unitSize(f, at.unit)) {
+    food.start = at.amount * unitSize(f, at.unit) / f.grams;
+    if (!isWeighed(f)) food.startIn = "g";
+  }
+  return food;
 };
 // my-data.js as the records the app uses. Without the file, the app is simply empty
 function ownData({ foods = [], folders = [], meals = [], order = [], tried = [], targets = {}, slots = [], reasons = [] }) {
@@ -314,12 +341,13 @@ const MINE = ownData(typeof MY_DATA === "undefined" ? {} : MY_DATA);
 const DETAILS = { foods: [...VALUES, "shop", "barcode", "source", "start", "startIn"], folders: ["name", "parent"], meals: ["name", "folder", "items"], tried: ["name", "brand", "shop", "barcode", "food", "again", "why", "note"] };
 const stamp = (kind, o) => JSON.stringify(DETAILS[kind].map((k) => (k === "items" ? o.items.map((i) => [i.food, i.amount, i.unit]) : o[k] ?? null)));
 /* What to show: the saved records plus the owner's. A saved copy of one of the owner's only counts when it was changed or deleted
-   in the app ("over" holds the stamp the line had then, "gone" marks a deleted one), so the latest change always wins. */
+   in the app ("over" holds the stamp the line had then, "gone" marks a deleted one), so the latest change always wins.
+   One thing stays when the line wins: a barcode the line doesn't have. It was scanned from the pack, and a corrected number says nothing about that */
 function withMine(kind, saved, { mine = MINE[kind], gone = false } = {}) {
   const all = new Map(saved.map((o) => [o.id, o]));
   for (const o of mine) {
     const old = all.get(o.id);
-    if (!old?.gone && !(old && old.over === stamp(kind, o))) all.set(o.id, { ...o, ...(old?.used ? { used: old.used } : {}) });
+    if (!old?.gone && !(old && old.over === stamp(kind, o))) all.set(o.id, { ...o, ...(old?.used ? { used: old.used } : {}), ...(!o.barcode && old?.barcode ? { barcode: old.barcode } : {}) });
   }
   return [...all.values()].filter((o) => gone || !o.gone);
 }
@@ -341,7 +369,7 @@ function freshItem(item, food) {
   if (!food) return item;
   const now = { ...pick(item, ["food", "amount", "unit"]), ...pick(food, VALUES) };
   if (item.unit !== "serving") return food.grams && unitSize(now, item.unit) ? now : item;
-  if (item.grams && food.grams) return item.grams === food.grams ? now : { ...now, amount: precise((item.amount * item.grams) / food.grams) };
+  if (item.grams && food.grams) return item.grams === food.grams ? now : { ...now, amount: (item.amount * item.grams) / food.grams };
   return !item.grams && !food.grams && fold(item.serving) === fold(food.serving) ? now : item;
 }
 
@@ -362,7 +390,7 @@ const searchTried = (list, query, reasons = REASONS) => list.filter((t) => { con
 /* ---------- Adding up, searching and exporting ---------- */
 
 // What one of a unit weighs: "g" is grams (or ml), "tsp" a teaspoon, "tbsp" a tablespoon, "serving" the food's own serving
-const unitSize = (f, unit) => ({ g: 1, tsp: spoonOf(f) / 3, tbsp: spoonOf(f) })[unit] ?? f.grams;
+function unitSize(f, unit) { return ({ g: 1, tsp: spoonOf(f) / 3, tbsp: spoonOf(f) })[unit] ?? f.grams; }
 // How many servings an entry is
 const servings = (e) => (e.unit === "serving" ? e.amount : (e.amount * unitSize(e, e.unit)) / (e.grams || 100));
 
@@ -422,10 +450,23 @@ const foodKey = (f) => ["name", "brand", "serving"].map((k) => fold(f[k]).trim()
 const sameShop = (a, b) => !a.shop || !b.shop || fold(a.shop).trim() === fold(b.shop).trim();
 const sameFood = (a, b) => foodKey(a) === foodKey(b) && sameShop(a, b);
 
+/* Which of your foods a product from the internet could be, the likeliest first. A whole name counts even when it's short or there's no brand.
+   PLAIN: words that say little about which product it is */
+const PLAIN = new Set("nutrition food foods company the and with for original natural organic free sugar zero protein chocolate vanilla milk unsweetened flavour flavoured flavor flavored".split(" "));
+const wordsOf = (s) => [...new Set((fold(s).match(/[\p{L}\d]{3,}/gu) || []).map((w) => (w.length > 4 ? w.replace(/s$/, "") : w)))];
+function lookAlikes({ name, brand }, foods) {
+  const exact = fold(name).trim(), said = wordsOf(name), maker = wordsOf(brand).filter((w) => !PLAIN.has(w));
+  return foods.map((food) => {
+    const mine = wordsOf(food.name), my = wordsOf(food.brand).filter((w) => !PLAIN.has(w)), shared = said.filter((w) => mine.includes(w));
+    const sameMaker = maker.some((w) => my.includes(w) || mine.includes(w)) || my.some((w) => said.includes(w));
+    return { food, sameName: !!exact && exact === fold(food.name).trim(), score: (sameMaker ? 2 : 0) + shared.reduce((sum, w) => sum + (PLAIN.has(w) ? 0.6 : 1.5), 0) };
+  }).filter((x) => x.sameName || x.score >= 2).sort((a, b) => b.sameName - a.sameName || b.score - a.score || (b.food.used || 0) - (a.food.used || 0)).slice(0, 4).map((x) => x.food);
+}
+
 // A row of basics.js (values per 100 g) as a normal food (values per serving)
 function basicFood([id, name, serving, grams, ...per100]) {
   const food = { id: "usda-" + id, name, brand: "", serving, grams, basic: true };
-  NUTRIENTS.forEach((k, i) => { food[k] = per100[i] == null ? null : precise((per100[i] * grams) / 100); });
+  NUTRIENTS.forEach((k, i) => { food[k] = per100[i] == null ? null : scaledBy(per100[i], grams, -2); });
   if (per100[NUTRIENTS.length]) food.spoon = per100[NUTRIENTS.length];
   return food;
 }

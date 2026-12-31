@@ -199,7 +199,7 @@ with chrome() as b:
     ok("removing a folder keeps what was inside", names() == ["Ideal meals"] and len(lst("meals")) == 3 and "parent" not in next(iter(lst("folders").values())), (names(), lst("folders")))
 
     # products you've tried work here too
-    pg.click("#t-tried"); pause(); ok("nothing to scan with here", pg.locator("[data-do=scan]").count() == 0 and "scan" not in pg.inner_text("#tr-found")); pg.click("#top-add"); pause(150); pg.fill("#y-name", "Vanilla shake"); pg.locator(".seg label", has_text="Don't buy again").click(); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
+    pg.click("#t-tried"); pause(); ok("nothing to scan with here", pg.locator("[data-do=scan]").count() == 0 and "scan" not in pg.inner_text("#tr-found")); pg.click("#top-add"); pause(150); ok("nor beside the box for a barcode", pg.is_visible("#y-barcode") and pg.locator("[data-do=scanInto]").count() == 0); pg.fill("#y-name", "Vanilla shake"); pg.locator(".seg label", has_text="Don't buy again").click(); pg.locator(".seg label", has_text="gassy").click(); pg.click("[data-do=saveTried]"); pause()
     ok("a note is saved in Claude's database", [t["name"] + t["again"] + t["why"] for k, v in docs().items() if k.endswith("/tried") for t in v["list"]] == ["Vanilla shakenogassy"], docs().keys())
 
     # files, failure message, yesterday

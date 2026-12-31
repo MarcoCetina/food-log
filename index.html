@@ -305,6 +305,9 @@ dialog #tabs{position:static;flex:none}
 .f{display:block;font-weight:600;font-size:var(--small);padding-top:14px}
 .f input,.f select,.f textarea{display:block;width:100%;margin-top:4px;min-height:var(--tall);border-radius:var(--r);border:1px solid var(--edge);background:var(--field);padding:9px 13px;font-weight:400;font-size:var(--text)}
 .f input:focus,.f select:focus,.f textarea:focus{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring);outline:0}
+/* A box with the camera in it, for a barcode: as high as the boxes around it, with one edge around both */
+.f .find{margin-top:4px;padding-inline-start:13px}.f .find input{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;min-height:46px}
+.f .find:has(input:focus){border-color:var(--ring);box-shadow:0 0 0 1px var(--ring);outline:0}
 .lab+.two{margin-top:-8px}.two,.three{display:grid;gap:0 12px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 .three{grid-template-columns:repeat(3,minmax(0,1fr))}
 details{margin-top:18px;border-top:1px solid var(--hair)}

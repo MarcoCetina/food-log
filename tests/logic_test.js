@@ -4,8 +4,8 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const dir = process.argv[2] || __dirname + "/..";
 const ctx = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob });
 vm.runInContext(["basics", "my-data", "foods", "share", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
-  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
-const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
+  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
+const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
 
 let failed = 0, passed = 0;
 const near = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) <= 0.6);
@@ -56,11 +56,27 @@ check("lines with colons", "**Name:** Chicken wrap\n- Serving size: 1 wrap (220 
 check("label text without colons", "Greek salad\nCalories 210\nTotal Fat 17g\nTotal Carbohydrate 9g\nProtein 6g", { name: "Greek salad", kcal: 210, fat: 17, carbs: 9, protein: 6 });
 check("one sentence", "Ham sandwich: 320 kcal, 18 g protein, 36 g carbs, 11 g fat", { kcal: 320, protein: 18, carbs: 36, fat: 11 });
 check("several named foods", "Name: Sushi roll\nCalories: 255\nProtein: 9\nCarbs: 38\nFat: 7\n\nName: Edamame\nCalories: 120\nProtein: 11\nCarbs: 9\nFat: 5", [{ name: "Sushi roll", kcal: 255 }, { name: "Edamame", kcal: 120, protein: 11 }]);
-check("macros only, energy worked out", "Name: Shake\nProtein: 30 g\nCarbs: 5 g\nFat: 2 g", { kcal: 158, estimated: true });
+check("macros only, calories are a suggestion", "Name: Shake\nProtein: 30 g\nCarbs: 5 g\nFat: 2 g", { kcal: null, suggested: 158 });
 eq("chat with no nutrition", parseFoods("Sorry, I can't see a label in that photo."), []);
 eq("prompt pasted back by mistake", parseFoods("Read the nutrition in this photo and reply with a table"), []);
 
 // totals: servings and grams
+const parsed = (text) => parseFoods(text)[0];
+eq("a per 100 g heading in plain text", parsed("Oats\nServing size: 30 g\nPer 100 g\nCalories: 200\nProtein: 10 g").kcal, 60);
+eq("scale kJ before converting, including a mixed-case mL heading", parsed('{"serving size (mL)":250,"per_100ml":{"energy_kj":190}}').kcal, 475 / 4.184);
+for (const sep of [" | ", "\t", ","]) {
+  const f = parsed(["Nutrition|Per 100 g", "Serving size|30 g", "Calories|200", "Protein (mg)|500", "Sodium (g)|0.1"].join("\n").replaceAll("|", sep));
+  eq("scale the column exactly once and honour the units in headings " + sep, [f.grams, f.kcal, f.protein, f.sodium], [30, 60, 0.15, 30]);
+}
+const juice = parsed('{"name":"Juice","serving_size_ml":250,"per_100ml":{"calories":40,"sugar":8}}');
+eq("millilitres stay liquid", [juice.serving, juice.liquid, juice.kcal, juice.sugar, ctx.api.servings({ ...juice, unit: "tbsp", amount: 2 })], ["250 ml", true, 100, 20, 0.12]);
+eq("an exact decimal weight still opens in grams", vm.runInContext('isWeighed(tidyFood({grams:12.34,kcal:50}))', ctx), true);
+const spread = parsed('{"name":"Spread","serving":"100 g","kcal":600,"tablespoon":15.55}');
+eq("no rounding of spoon weights on import", [spread.spoon, show(total([{ ...spread, amount: 2, unit: "tbsp" }]).kcal)], [15.55, "186.6"]);
+eq("spoon starting quantities use the spoon weight", ownData({ foods: [{ ...spread, id: "spread", opens: "2 teaspoons" }] }).foods[0].start, 2 * (15.55 / 3) / 100);
+eq("keep all the digits on the label", parsed('{"grams":12.123456789,"kcal":20.123456789}').kcal, 20.123456789);
+eq("a small number can come back from the form", num("2.5e-7"), 0.00000025);
+eq("a change of serving size keeps half a calorie on the right side", vm.runInContext('whole(total([freshItem({amount:1,unit:"serving",grams:50},{grams:115,kcal:111.55})]).kcal)', ctx), "49");
 const banana = basicFood(BASICS.find((b) => b[1] === "Banana"));
 eq("banana per serving", [banana.kcal, banana.grams, banana.serving], [111.55, 115, "1 banana"]);
 eq("2 bananas", Math.round(total([{ ...banana, amount: 2, unit: "serving" }]).kcal), 223);
@@ -118,7 +134,7 @@ function wrongWith(f) {
 }
 const { foods: MY_FOODS = [], folders: myFolders = [], meals: myMeals = [], order: myOrder = [], tried: myTried = [], targets: myTargets = {}, slots: mySlots = [], reasons: myReasons = [] } = MY_DATA;
 eq("foods in my-data.js", MY_FOODS.flatMap((f) => wrongWith(f).map((why) => `${f.id || f.name}: ${why}`)), []);
-eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [precise(total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal), f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
+eq("opens works in g, ml and servings", vm.runInContext('[["100 g", 100, "5 g"], ["15 ml", 15, "7.5 ml"], ["1 scoop", 32, "40 g"], ["1 scoop", 32, "1.5 servings"], ["1 scoop", 32, undefined], ["1 pie", undefined, "2 servings"]].map(([serving, grams, opens]) => { const f = ownFood({ id: "x", serving, grams, opens, kcal: grams || 100 }); return [total([{ ...f, amount: f.start || 1, unit: "serving" }]).kcal, f.startIn || ""]; })', ctx), [[5, ""], [7.5, ""], [40, "g"], [48, ""], [32, ""], [200, ""]]);
 // Everything that's kept can be changed in the app, without an AI. Added a field? Put it on its screen too. Only what the app fills in by itself is listed here
 const app = fs.readFileSync(__dirname + "/../app.js", "utf8"), code = (name) => { const from = app.indexOf(`function ${name}(`); return app.slice(from, app.indexOf("\n}\n", from)); };
 eq("app.js has no slip that stops it from starting", (() => { try { new vm.Script(app); return ""; } catch (e) { return e.message; } })(), "");
@@ -135,7 +151,7 @@ eq("a finger that rested first has no speed", follow("both", [["move", 20, 0, 0]
 eq("scrolling, the other way and a row that's being chosen aren't swipes", [follow("left", [["move", -12, 30, 0], ["move", -80, 30, 16], ["up", -80, 30, 20]]), follow("left", [["move", 40, 0, 0], ["move", -80, 0, 16]]), follow("left", [["move", -40, 0, 0], ["up", -40, 0, 9]], () => false)], [[], [], []]);
 eq("past the start it stays at home, and another finger changes nothing", follow("left", [["move", -30, 0, 0], ["move", 25, 0, 16], ["up", 0, 0, 20, 2], ["move", -120, 0, 200], ["up", -120, 0, 300]]), [-30, 0, -120, [-120, 0]]);
 eq("a swipe the browser takes over goes home", [follow("left", [["move", -120, 0, 0], ["cancel", 0, 0, 5]]), follow("left", [["move", -120, 0, 0], ["down", 0, 0, 5], ["up", 0, 0, 9]])], [[-120, [0, 0]], [-120, [0, 0]]]);
-const box = (form, start) => (k) => new RegExp(`\\b(text|number)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
+const box = (form, start) => (k) => new RegExp(`\\b(text|number|codeBox)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
 const SCREENS = {
   foods: { by: ["id", "used", "at", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
   tried: { by: ["id", "food", "at", "over", "gone"], can: box(code("openTried"), "y") },
@@ -178,6 +194,23 @@ eq("a new number in the project reaches a food you've eaten", shown([{ ...projec
 eq("a change made in the app stays", shown([{ ...project, kcal: 99, used: 5, over: stamp("foods", project) }], project), [[99, 5]]);
 eq("until the project changes again", shown([{ ...project, kcal: 99, used: 5, over: stamp("foods", project) }], later), [[120, 5]]);
 eq("deleted stays deleted", shown([{ ...project, gone: true }], later), []);
+// a barcode scanned in the app outlives a correction of the line, unless the line has its own
+const CODE = "9400550619126", codes = (saved, mine) => withMine("foods", saved, { mine: [mine] }).map((f) => [f.kcal, f.barcode ?? null]);
+eq("a scanned barcode stays when the line changes, for a food that was only linked and for one that was edited", [codes([{ ...project, barcode: CODE }], later), codes([{ ...project, kcal: 99, barcode: CODE, over: stamp("foods", project) }], later)], [[[120, CODE]], [[120, CODE]]]);
+eq("the line's own barcode wins, until you scan another after it", [codes([{ ...project, barcode: CODE }], { ...later, barcode: "3017620422003" }), codes([{ ...project, barcode: CODE, over: stamp("foods", { ...project, barcode: "3017620422003" }) }], { ...project, barcode: "3017620422003" })], [[[120, "3017620422003"]], [[110, CODE]]]);
+eq("one cleared by hand stays cleared", [codes([{ ...project, over: stamp("foods", project) }], project), codes([{ ...project, over: stamp("foods", { ...project, barcode: CODE }) }], { ...project, barcode: CODE })], [[[110, null]], [[110, null]]]);
+eq("notes keep theirs too", withMine("tried", [{ id: "n", name: "Bar", barcode: CODE }], { mine: [{ id: "n", name: "Bar, Mint" }] }), [{ id: "n", name: "Bar, Mint", barcode: CODE }]);
+// a product from the internet, and which of your foods it could be
+const shelf = [["oat", "Oat Milk, Chocolate", "Acme"], ["cream", "Coconut Cream", "Borealis"], ["mayo", "Avocado Oil Mayonnaise", "Sir Whisk's"], ["gummies", "Ashwagandha Gummies, Zero Sugar", "Golly"], ["whey", "Whey Isolate, Chocolate", "Musketeer"], ["plain", "Chocolate Milk, Unsweetened", ""], ["toast", "Rye crisps"]].map(([id, name, brand]) => ({ id, name, brand })), looks = (name, brand, foods = shelf) => lookAlikes({ name, brand }, foods).map((f) => f.id);
+eq("the same product under another name", [looks("Mayonnaise with avocado oil", "SIR WHISK'S")[0], looks("ASHWAGANDHA+ GUMMIES", "golly NUTRITION")[0], looks("Rye Crisp Original")[0]], ["mayo", "gummies", "toast"]);
+eq("another alphabet, with the same maker", looks("Кокосовый крем", "Borealis"), ["cream"]);
+eq("the maker's name inside the product's", looks("Acme chocolate oat", "")[0], "oat");
+const unbranded = [{ id: "milk", name: "Milk" }, { id: "rice", name: "Rice" }, { id: "tea", name: "茶" }];
+eq("a whole name counts even without a brand, however short or common", [" MILK ", "rice", "茶"].map((name) => looks(name, undefined, unbranded)), [["milk"], ["rice"], ["tea"]]);
+eq("an exact name stays ahead of four partial matches", looks("Rye crisps", "", [...[1, 2, 3, 4].map((id) => ({ id, name: "Rye crisps with salt", used: id })), shelf.at(-1)])[0], "toast");
+eq("a blank name is never an exact match", looks(" ", "", [{ id: "blank", name: "" }]), []);
+eq("a stranger looks like nothing", [looks("Hazelnut spread", "Ferrero"), looks("Protein chocolate", "Company"), looks("", ""), looks(undefined, undefined), looks("Nutella", "Ferrero", [])], [[], [], [], [], []]);
+eq("never more than 4, the last used first when they're equally likely", looks("Bar", "Acme", [1, 2, 3, 4, 5, 6].map((n) => ({ id: n, name: `Flavour ${n}`, brand: "Acme", used: n }))), [6, 5, 4, 3]);
 eq("other foods aren't touched", withMine("foods", [{ id: "f1", name: "Toast", kcal: 95 }], { mine: [project] }).map((f) => f.id), ["f1", "my-shake"]);
 // meals, notes, targets and categories from my-data.js follow the same rule
 const from = (more = {}) => ownData({ foods: [shake], folders: [{ id: "gym", name: "Gym" }], meals: [{ id: "lunch", name: "Lunch", folder: "gym", items: [["shake", "45 g"], ["usda-1105314", "2 servings"]] }], tried: [{ id: "n1", name: "Bar", food: "shake", again: "no" }], ...more });
@@ -245,17 +278,18 @@ eq("no space, dots, capitals", vm.runInContext('["1 Tbsp.","3tsp","1/2 tsp","tbs
 eq("spoon sizes", vm.runInContext('[spoonOf({serving:"2 tbsp",grams:30}), spoonOf({serving:"1 teaspoon",grams:4}), spoonOf({serving:"250 ml",grams:250}), spoonOf({serving:"1 egg",grams:50})]', ctx), [15, 12, 15, 0]);
 
 // Open Food Facts: values per 100 g become values per serving
-const off = (p) => { const f = offFood({ code: "1", ...p }); return f && Object.fromEntries(["name", "brand", "serving", "grams", "liquid", "kcal", "protein", "fat", "sodium", "estimated"].filter((k) => f[k] != null).map((k) => [k, f[k]])); };
+const off = (p) => { const f = offFood({ code: "1", ...p }); return f && Object.fromEntries(["name", "brand", "serving", "grams", "liquid", "kcal", "protein", "fat", "sodium", "estimated", "suggested"].filter((k) => f[k] != null).map((k) => [k, f[k]])); };
 eq("no serving given: per 100 g", off({ product_name: "Nutella", brands: "Ferrero, Nutella", nutrition_data_per: "100g", nutriments: { "energy-kcal_100g": 539, proteins_100g: 6.3, fat_100g: 30.9, sodium_100g: 0.0428 } }), { name: "Nutella", brand: "Ferrero", serving: "100 g", grams: 100, kcal: 539, protein: 6.3, fat: 30.9, sodium: 42.8 });
 eq("a serving in words is kept", off({ product_name: "Weet-Bix", serving_size: "2 biscuits (33 g)", serving_quantity: 33, nutriments: { "energy-kcal_100g": 354, proteins_100g: 12.4, fat_100g: 1.4 } }), { name: "Weet-Bix", brand: "", serving: "2 biscuits (33 g)", grams: 33, kcal: 116.82, protein: 4.092, fat: 0.462 });
 eq("31.0g is written 31 g, and numbers may be text", off({ product_name: "Oats", serving_size: "31.0g", serving_quantity: "31", nutriments: { "energy-kcal_100g": "379", proteins_100g: "13", fat_100g: "6" } }), { name: "Oats", brand: "", serving: "31 g", grams: 31, kcal: 117.49, protein: 4.03, fat: 1.86 });
-eq("drinks are in ml, energy from kJ", off({ product_name: "Oat milk", serving_size: "250 ml", serving_quantity: 250, serving_quantity_unit: "ml", nutriments: { "energy-kj_100g": 190, proteins_100g: 1, fat_100g: 1.5 } }), { name: "Oat milk", brand: "", serving: "250 ml", grams: 250, liquid: true, kcal: 113.5277, protein: 2.5, fat: 3.75 });
+eq("drinks are in ml, energy from kJ", off({ product_name: "Oat milk", serving_size: "250 ml", serving_quantity: 250, serving_quantity_unit: "ml", nutriments: { "energy-kj_100g": 190, proteins_100g: 1, fat_100g: 1.5 } }), { name: "Oat milk", brand: "", serving: "250 ml", grams: 250, liquid: true, kcal: 475 / 4.184, protein: 2.5, fat: 3.75 });
 eq("1 portion (100 ml) is just 100 ml", off({ product_name_en: "Oat drink", serving_size: "1 portion (100 ml)", serving_quantity: 100, serving_quantity_unit: "ml", nutrition_data_per: "100g", nutriments: { "energy-kcal_100g": 61, proteins_100g: 1.1, fat_100g: 3 } }), { name: "Oat drink", brand: "", serving: "100 ml", grams: 100, liquid: true, kcal: 61, protein: 1.1, fat: 3 });
 eq("a serving in Japanese is kept", off({ product_name: "キットカット", serving_size: "1枚 (11.6 g)", serving_quantity: 11.6, nutriments: { "energy-kcal_100g": 530, proteins_100g: 7, fat_100g: 30 } }).serving, "1枚 (11.6 g)");
 eq("tablespoons spelled out", off({ product_name: "Peanut butter", serving_size: "1 tbsp (15 g)", serving_quantity: 15, nutriments: { "energy-kcal_100g": 600, proteins_100g: 25, fat_100g: 50 } }).serving, "1 tablespoon (15 g)");
-eq("kJ typed into the kcal box", off({ product_name: "Biscuit", nutriments: { "energy-kcal_100g": 2100, proteins_100g: 6, fat_100g: 24 } }).kcal, 501.912);
-eq("no energy: worked out from the macros and marked", off({ product_name: "X", nutriments: { proteins_100g: 10, carbohydrates_100g: 10, fat_100g: 10 } }), { name: "X", brand: "", serving: "100 g", grams: 100, kcal: 170, protein: 10, fat: 10, estimated: true });
+eq("kJ typed into the kcal box", off({ product_name: "Biscuit", nutriments: { "energy-kcal_100g": 2100, proteins_100g: 6, fat_100g: 24 } }).kcal, 2100 / 4.184);
+eq("missing calories need confirmation", off({ product_name: "X", nutriments: { proteins_100g: 10, carbohydrates_100g: 10, fat_100g: 10 } }), { name: "X", brand: "", serving: "100 g", grams: 100, protein: 10, fat: 10, suggested: 170 });
 eq("no nutrition at all", offFood({ code: "1", product_name: "Mystery", nutriments: {} }), null);
+eq("an online drink with a written size and zero kJ", off({ product_name: "Water", serving_size: "250ml", nutriments: { "energy-kj_100g": 0 } }), { name: "Water", brand: "", serving: "250 ml", grams: 250, liquid: true, kcal: 0 });
 eq("water really is 0", off({ product_name: "Water", nutriments: { "energy-kcal_100g": 0, proteins_100g: 0, fat_100g: 0 } }).kcal, 0);
 
 // barcodes

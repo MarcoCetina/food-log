@@ -75,6 +75,11 @@ with one or two plain sentences about what's different.
 
     Then wait. Build it only when the owner clearly says so, such as "do it", and only what was agreed. If it isn't clear, it's an idea.
 
+17. **A scan never changes the owner's numbers, and never makes a second food without asking.** A new barcode, or a product from Search online, asks "Is it one of your foods?" only when one
+    looks alike (`lookAlikes()`). Picking one saves the barcode and nothing else (`linkCode()`), and the arrow back takes it off again. When the app missed it, or there's no connection, "It's one of my foods" does the same.
+    An exact name counts even without a brand. If creating from a scan or online result would replace a saved food, ask for a different name.
+    A food has one barcode, the last one scanned. In a Barcode box, "Use barcode" only fills in the number and leaves the rest of the form as typed. "Find it" is for a lookup.
+
 ## How the code works
 
 Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install, so any AI or developer can change it.
@@ -111,7 +116,7 @@ minute, and touches no code:
 
 Nothing else is needed, and nothing else breaks: the phone gets the new numbers in the food list and in saved meals, days already
 logged never change, and whatever the owner changed in the app keeps that change until its line changes again (`withMine()` in
-`foods.js`). The browser tests use their own sample foods, so changing this file can't break them.
+`foods.js`). Only a barcode scanned in the app stays even then, unless the line has its own. So replace a wrong barcode in a line with the right one: just deleting it can bring it back from the phone. The browser tests use their own sample foods, so changing this file can't break them.
 
 The diary itself is only on the phone, so an AI can't change what was logged.
 

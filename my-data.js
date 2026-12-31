@@ -2,7 +2,7 @@
    everyone: tools/make_template.js copies the project with this file empty.
    Change a line, run node tests/logic_test.js (it checks every line in a second), and publish. The phone does the rest:
      - lists, and meals that use a food, get the new numbers. Days already in the diary never change
-     - what you change in the app stays until its line here changes again: the latest change wins
+     - what you change in the app stays until its line here changes again: the latest change wins. A barcode scanned in the app stays even then, unless the line has its own
      - what you delete in the app stays deleted
    Never change an id once it's published: it's how the phone recognises a line. Small letters, numbers and dashes.
    Something the owner made in the app comes here with the id the app gave it (it's in a backup), or it would show twice there.

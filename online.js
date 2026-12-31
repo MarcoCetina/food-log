@@ -36,18 +36,20 @@ async function foodsByName(query, signal) {
 // An Open Food Facts product (values per 100 g or 100 ml) as one of our foods (values per serving), or null without nutrition
 function offFood(p) {
   const values = p.nutriments || {}, value = (key) => num(values[key + "_100g"]);
-  const liquid = [p.serving_quantity_unit, p.product_quantity_unit].some((u) => /^(ml|cl|dl|l)$/i.test(u || "")) || /100\s*ml/i.test(p.nutrition_data_per || "");
-  const given = num(p.serving_quantity), size = given > 0 && given <= 2000 ? given : 100, unit = liquid ? "ml" : "g";
-  let kcal = value("energy-kcal") ?? (value("energy-kj") ?? value("energy")) / KJ_PER_KCAL;
-  if (kcal > 950) kcal /= KJ_PER_KCAL; // more energy than pure fat: someone typed kJ into the kcal box
+  const words = clean(p.serving_size, 60);
+  const liquid = [p.serving_quantity_unit, p.product_quantity_unit].some((u) => /^(ml|cl|dl|l)$/i.test(u || "")) || /100\s*ml/i.test(p.nutrition_data_per || "") || weightUnit({ serving: words }) === "ml";
+  const given = num(p.serving_quantity) || gramsIn(words), size = given > 0 ? given : 100, unit = liquid ? "ml" : "g";
+  const calories = value("energy-kcal"), kj = value("energy-kj") ?? value("energy");
+  // Some products give kJ in the calories field. Never convert a kJ value twice, and keep a genuine zero.
+  const energy = calories != null && calories <= 950 ? { kcal: calories } : { kj: kj ?? calories };
   // "31.0g" and "1 portion (31 g)" say no more than the size does; "2 biscuits (33 g)" is worth keeping
-  const words = clean(p.serving_size, 60), extra = words.replace(/[\d.,\s]+(g|gm|grams?|ml|cl|l)\b\.?|\b(portion|serving|serve)s?\b/gi, "");
-  const serving = size === given && /\p{L}/u.test(extra) ? words : `${round(size, 1)} ${unit}`;
-  const per = (key, times = 1) => (value(key) == null ? null : (value(key) * times * size) / 100);
+  const extra = words.replace(/[\d.,\s]+(g|gm|grams?|ml|cl|l)\b\.?|\b(portion|serving|serve)s?\b/gi, "");
+  const serving = size === given && /\p{L}/u.test(extra) ? words : `${size} ${unit}`;
   return tidyFood({
     name: p.product_name_en || p.product_name || p.generic_name, brand: String(p.brands || "").split(",")[0].trim(),
-    serving, grams: size, liquid, kcal: Number.isFinite(kcal) && kcal > 0 ? (kcal * size) / 100 : value("energy-kcal") === 0 ? 0 : null,
-    protein: per("proteins"), carbs: per("carbohydrates"), fat: per("fat"), fibre: per("fiber"), sugar: per("sugars"), satfat: per("saturated-fat"), sodium: per("sodium", 1000),
+    serving, grams: size, liquid,
+    per_100: { ...energy, protein: value("proteins"), carbs: value("carbohydrates"), fat: value("fat"),
+      fibre: value("fiber"), sugar: value("sugars"), satfat: value("saturated-fat"), sodium_g: value("sodium") },
     barcode: p.code, source: `https://world.openfoodfacts.org/product/${p.code}`,
   });
 }

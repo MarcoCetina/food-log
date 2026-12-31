@@ -8,7 +8,7 @@
    What is kept:
      foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, shop, start, startIn, used, at, over, gone}
                    Values are for ONE serving. grams is the size of one serving. It means ml when liquid is true or the
-                   serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. shop is where
+                   serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. barcode is the last one scanned, only one for each food. shop is where
                    you buy it. used is when you last logged it or put it in a meal, at when it was made (older foods don't have it). over and gone are only for what comes from my-data.js and was changed or deleted here, for foods,
                    folders, meals and notes alike: see withMine() in foods.js
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
