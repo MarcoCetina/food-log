@@ -206,7 +206,7 @@ with chrome() as b:
     pg.click("#t-settings"); pause(); [pg.click(f"[data-do={x}]") or pause(200) for x in ("csvDiary", "csvFoods", "csvMeals")]; saved = pg.evaluate("window.__saved")
     ok("three spreadsheets", [f["filename"] for f in saved] == ["food-diary.csv", "my-foods.csv", "my-meals.csv"]); print(saved[0]["data"][:420]); print(saved[2]["data"][:300]); shot("26-settings")
     pg.click("#t-diary"); pause(); pg.evaluate("window.__failWrites = true"); pg.click("#w-more"); pause(); ok("a failed save says so", "didn't save" in pg.inner_text("#toast")); pg.evaluate("window.__failWrites = false")
-    pg.click("#d-prev"); pause(); ok("yesterday is empty", kcal() == "0" and "Yesterday" in pg.inner_text(".pick")); pg.click("#d-next"); pause(); ok("back to today", kcal() == before)
+    pg.click("#d-prev"); pause(); pg.wait_for_selector("body:not(.sliding)"); ok("yesterday is empty", kcal() == "0" and "Yesterday" in pg.inner_text(".pick")); pg.click("#d-next"); pause(); pg.wait_for_selector("body:not(.sliding)"); ok("back to today", kcal() == before)
 
     # small phone, dark theme, wide window
     pg.set_viewport_size({"width": 320, "height": 640}); pause(); ok("fits a 320 px phone", wide() <= 0, wide()); shot("27-320"); pg.click("#t-add"); pause(); shot("28-320-add"); ok("sheet fits too", pg.evaluate("(() => { const s = document.getElementById('sh-b'); return s.scrollWidth - s.clientWidth })()") <= 0); pg.click(SHUT)
