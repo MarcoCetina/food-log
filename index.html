@@ -66,11 +66,14 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .titled{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-block:5px 3px}#band .titled h1{padding-top:0}
 .titled>div{flex:1 1 9em}.titled p{margin-top:4px}
 .titled button{flex:none;max-width:100%;min-height:var(--tall);padding:0 16px;border-radius:var(--r);background:#fff;color:var(--band);font-weight:700}
-.date{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;margin-inline:-10px}
-.date>button:not(.pick){flex:none;width:48px;display:grid;place-items:center}
-.pick{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:0 8px;min-height:44px;padding-inline:4px;line-height:1.2}
-.pick b{font-size:var(--strong)}
-.pick small{color:var(--band-mute)}
+.date{position:relative;z-index:2;display:flex;align-items:center;margin-inline:-10px;user-select:none;-webkit-user-select:none}.date,.date button{touch-action:pan-y}
+/* The date slides between the arrows, under a finger or after a tap, with the days on either side of it only there meanwhile. See turning() in app.js */
+.where{flex:1;overflow-x:clip}.where:has(.moving){--fade:linear-gradient(90deg,transparent,#000 16px calc(100% - 16px),transparent);-webkit-mask:var(--fade);mask:var(--fade)}
+#d-strip{position:relative;display:flex;justify-content:center}.beside{position:absolute;top:0;bottom:0;width:100%}.moving .pick:active{transform:none;opacity:1}
+.date>button{flex:none;width:48px;display:grid;place-items:center}
+.pick,.beside{display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:0 8px;min-height:44px;padding-inline:4px;line-height:1.2}
+:is(.pick,.beside) b{font-size:var(--strong)}
+:is(.pick,.beside) small{color:var(--band-mute)}
 .big{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;padding-block:6px 10px}
 /* The day's total is a button, and so is everything beside it: one big place to tap. Protein, Carbs and Fat are three more, each with its number and bar.
    They don't shrink when pressed, or the tap would miss */

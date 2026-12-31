@@ -174,6 +174,8 @@ anything else. The main button is always in `foot` of `sheet()`, at the bottom a
 logging to a day, which is still the Diary: it keeps the purple top and the menu, and has an arrow back instead of the cross that closes a panel; "short" for a small task; and a whole sheet for a form.
 In the Diary each category is a white card (`.cat`) on a light purple page, with a plain list inside: a card for every food would be slower to read.
 A meal or a food that's alone in its category shows no numbers of its own, because the heading right above already says them.
+The date on top slides with the finger to the day before or after, with that day's date already beside it, and the numbers and the cards come in from the same side. The arrows
+glide the same way (`turning()`), and stay, for a tap and for a keyboard. A short, slow slide goes back to the same day.
 The top of the Diary is one button, except Protein, Carbs and Fat. None has an arrow, because the owner found it clutter. The calories open fibre, sodium, sugar, saturated fat and the last
 7 days (`moreHtml()`). Protein, Carbs and Fat open the foods they came from (`macroHtml()`): never the meals, most first, with a switch between the three. Anything more about a day goes in
 those two, never on the Diary itself.

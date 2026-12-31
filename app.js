@@ -358,6 +358,7 @@ function draw() {
   if ($("k-found")) paint($("k-found"), macroHtml());
   if (S.tab === "diary") paint($("mini"), miniHtml());
   small(); // the page may have become shorter
+  turning();
 }
 
 /* Suggests a calorie target from the macros typed in Settings. It never changes your calories by itself.
@@ -384,7 +385,12 @@ const bar = (part) => `<span class="bar"><i style="width:${Math.min(100, Math.ma
 const POUR = 200; // ml of water that one tap adds or takes away. Settings can change it, and so can the box between the buttons, for now
 // A page's title, with the button that makes something for its list beside it: far from + Log, because it isn't about what you ate
 const titled = (title, about, job, words) => `<div class="titled"><div><h1>${title}</h1><p>${about}</p></div><button data-do="${job}" id="top-add">${words}</button></div>`;
-const dayName = () => ({ [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" })[S.date] || toDate(S.date).toLocaleDateString("en-NZ", { weekday: "long" });
+const dayName = (date = S.date) => ({ [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" })[date] || toDate(date).toLocaleDateString("en-NZ", { weekday: "long" });
+// A day as the top of the Diary says it. Today, yesterday and tomorrow have no year
+function dayLabel(date) {
+  const near = Math.abs(toDate(S.today) - toDate(date)) < 1.5 * 86400000;
+  return `<b>${dayName(date)}</b> <small>${toDate(date).toLocaleDateString("en-NZ", near ? { weekday: "short", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })}</small>`;
+}
 const daily = (opts) => { const f = new Intl.DateTimeFormat("en-NZ", opts); return (date) => f.format(toDate(date)).replace(",", ""); }; // "Tue 22 Dec", without the comma
 const eatenNow = () => total(S.day?.entries || []).kcal;
 // Worked out from the whole number that's shown, so what's eaten and what's left always make up the target
@@ -393,13 +399,11 @@ function topHtml() {
   if (S.tab === "settings") return "<h1>Settings</h1>";
   if (S.tab === "tried") return titled("Tried", "Would you buy it again?", "newTried", "Add note");
   // a meal or a food, whichever the switch shows. A search that finds nothing is about a food
-  if (S.tab === "foods") return titled("Foods", "Save and organise.", ...(S.kind === "meal" && !$("lib-q")?.value.trim() ? ["newMeal", "Create meal"] : ["newFood", "Create food"]));
-  const day = toDate(S.date), want = S.targets, sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []);
-  const near = Math.abs(toDate(S.today) - day) < 1.5 * 86400000; // today, yesterday or tomorrow
-  const text = (opts) => day.toLocaleDateString("en-NZ", opts);
+  if (S.tab === "foods") return titled("Foods", "Save and organise", ...(S.kind === "meal" && !$("lib-q")?.value.trim() ? ["newMeal", "Create meal"] : ["newFood", "Create food"]));
+  const want = S.targets, sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []);
   return `<div class="date">
       <button data-do="day" data-by="-1" id="d-prev" aria-label="Previous day">${ICON.left}</button>
-      <button class="pick" data-do="calendar" id="d-pick" data-date="${S.date}" aria-haspopup="dialog"><b>${dayName()}</b> <small>${text(near ? { weekday: "short", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })}</small></button>
+      <div class="where"><div id="d-strip"><button class="pick" data-do="calendar" id="d-pick" data-date="${S.date}" aria-haspopup="dialog">${dayLabel(S.date)}</button></div></div>
       <button data-do="day" data-by="1" id="d-next" aria-label="Next day">${ICON.right}</button>
     </div>
     <div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? whole(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></button>
@@ -1358,7 +1362,7 @@ const act = {
     S.picked = null; S.tab = tab; limit = 60; draw();
     if (!stay) scrollTo(0, 0);
   },
-  day(el) { S.picked = null; showDay(shiftDay(S.date, Number(el.dataset.by))); },
+  day: (el) => turnDay(Number(el.dataset.by)),
   async calendar() {
     const { date } = S, days = S.store && (await S.store.allDays().catch(() => null)); // without them it still opens, with no circles filled
     if (S.date !== date || $("sheet").open) return; // a second tap, or you went on to something else meanwhile
@@ -2068,7 +2072,7 @@ document.addEventListener("contextmenu", (e) => { if (holdable(e.target)) e.prev
    where it came down, and 0 on the wrong side. end(by, speed) hears that it let go, in px per ms, or 0 and 0 when the browser took the finger over */
 function sideways(e, ways, { start, move, end }) {
   const stop = new AbortController(), on = (name, run) => document.addEventListener(name, (m) => { if (m.pointerId === e.pointerId) run(m); }, { signal: stop.signal });
-  let by = 0, moving = false, trail = []; // trail: the last 80 ms, for the speed
+  let by = 0, moving = false, trail = [[e.timeStamp, 0]]; // trail: the last 80 ms, for the speed. From where it came down, because a quick flick may be heard only once
   on("pointermove", (m) => {
     const x = m.clientX - e.clientX, y = m.clientY - e.clientY, right = x > 0;
     if (!moving) {
@@ -2097,6 +2101,48 @@ function swipeNote(note, e) {
     put(`translateX(${by > 0 ? 110 : -110}%)`);
     setTimeout(() => { note.hidden = true; put(""); }, 160);
   } });
+}
+/* From one day to the next. The date follows the finger, with the day before and the day after beside it, and the arrows move it the same way.
+   turn: the date on its way. {x} under a finger, or {by, from, at, done} gliding to its place, where by is 1 or -1 for the day that comes in, and 0 when it's the same one.
+   The top is drawn again as soon as that day's food is known, so turning() picks everything up where it was */
+let turn = null;
+const TURN = 300;
+function turning() {
+  const strip = $("d-strip"), t = turn;
+  if (!t || !strip) return;
+  if (!strip.classList.contains("moving")) {
+    strip.classList.add("moving");
+    strip.insertAdjacentHTML("beforeend", [-1, 1].map((by) => `<span class="beside" style="left:${by * 100}%" aria-hidden="true">${dayLabel(shiftDay(S.date, by))}</span>`).join(""));
+  }
+  if (!t.done) {
+    for (const a of strip.getAnimations()) a.cancel(); // caught while it was still gliding
+    strip.style.transform = `translateX(${t.x}px)`;
+    return;
+  }
+  strip.style.transform = "";
+  const play = (el, frame) => { if (!el || t.done.has(el)) return; t.done.add(el); el.animate([frame, { transform: "none" }], { duration: TURN, easing: "cubic-bezier(.2,.7,.2,1)" }).currentTime = performance.now() - t.at; };
+  play(strip, { transform: `translateX(${t.from}px)` });
+  if (t.by) for (const el of document.querySelectorAll(".now, #w-set, #diary")) play(el, { transform: `translateX(${t.by * 28}px)`, opacity: 0 }); // the day itself comes in from the same side
+}
+const clamp = (x, most) => Math.max(-most, Math.min(most, x));
+function turnDay(by) {
+  const strip = $("d-strip"), t = calm.matches ? null : { by, from: clamp(xOf(strip) + by * strip.offsetWidth, strip.offsetWidth), at: performance.now(), done: new Set() };
+  turn = t;
+  const rest = () => { const now = $("d-strip"); now?.classList.remove("moving"); if (now) now.style.transform = ""; for (const el of document.querySelectorAll(".beside")) el.remove(); };
+  if (by) { S.picked = null; showDay(shiftDay(S.date, by)); } else turning();
+  if (t) setTimeout(() => { if (turn === t) { turn = null; rest(); } }, TURN); else rest();
+}
+// Far enough, or quick enough, opens the day beside it. A finger that's on its way back doesn't
+function swipeDay(e) {
+  let from = 0;
+  sideways(e, "both", {
+    start() { from = xOf($("d-strip")); },
+    move(by) { turn = { x: clamp(from + by - clamp(by, 10), $("d-strip").offsetWidth) }; turning(); }, // without the 10 px that told it from a tap, so it doesn't jump
+    end(by, speed) {
+      const { x } = turn, side = Math.sign(x), quick = speed * side, far = Math.abs(x);
+      turnDay(by && ((quick > 0.3 && far > 12) || (quick > -0.1 && far > $("d-strip").offsetWidth * 0.3)) ? -side : 0);
+    },
+  });
 }
 // A food or a whole meal in the Diary, or a food in a meal. Only how far it went decides whether it's removed, never how fast
 function swipeRow(row, e) {
@@ -2171,6 +2217,7 @@ document.addEventListener("pointerdown", (e) => {
   if (!e.isPrimary || e.button) return;
   const note = e.target.closest("#toast"), row = !S.picked && !flow?.picked && holdable(e.target);
   if (note) return swipeNote(note, e);
+  if (e.target.closest(".date")) return swipeDay(e);
   if (row) holdToPick(row, e);
   if (row && S.swipe !== "off" && !row.closest("#add-found, .sorts")) swipeRow(row, e);
 });

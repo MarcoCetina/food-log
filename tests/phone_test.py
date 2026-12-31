@@ -1,7 +1,7 @@
 """The normal app on a phone: no AI, scanning, backups, moving to a new phone, connecting each AI, and no connection.
 Open Food Facts and the AI companies are replaced by stand-ins, so nothing here uses the internet or costs anything.
 Run it from anywhere: python3 tests/phone_test.py"""
-import base64, datetime, hashlib, json, re, subprocess, urllib.parse
+import base64, datetime, hashlib, json, re, subprocess, time, urllib.parse
 from common import SHUT, PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_data, ok, serve
 from PIL import Image
 
@@ -545,6 +545,16 @@ with chrome() as b:
     to(macro); ok("the small line says which day", "Tue 22 Dec" in line()[1], line()); to(0); cal(); pg.click("#c-date"); pg.keyboard.type("31022026"); pause(); ok("a date that doesn't exist says so", pg.is_visible("#c-err") and pg.input_value("#c-type") == "31/02/2026", pg.input_value("#c-type"))
     pg.fill("#c-type", ""); pg.keyboard.type("5/10/26"); pg.keyboard.press("Enter"); pause(); ok("a typed date opens that day", day() == "2026-10-05", day()); cal(); ok("and the calendar opens on it", pg.evaluate("(() => { const r = document.querySelector('.sel').getBoundingClientRect(), b = document.getElementById('c-list').getBoundingClientRect(); return r.top > b.top && r.bottom < b.bottom; })()"))
     pg.click("#c-today"); pause(); ok("Today is one tap", day() == "2027-01-01", day())
+    # the date on top follows a finger to the next day, and the arrows glide the same way
+    touch = ctx.new_cdp_session(pg); strip = "(() => { const s = document.getElementById('d-strip'); return [Math.round(new DOMMatrixReadOnly(getComputedStyle(s).transform).m41), [...s.querySelectorAll('.beside b')].map((b) => b.textContent)]; })()"
+    def slide(by, ms=60, down=0, look=None): # a flick says when each touch was, so a slow computer can't turn it into a slide
+        r = pg.locator("#d-pick").bounding_box(); x, y = r["x"] + r["width"] / 2, r["y"] + 20; began = time.time(); when = lambda i: {"timestamp": began + i * ms / 1000} if ms < 20 else {}; touch.send("Input.dispatchTouchEvent", {"type": "touchStart", **when(0), "touchPoints": [{"x": x, "y": y}]})
+        for i in range(1, 7): touch.send("Input.dispatchTouchEvent", {"type": "touchMove", **when(i), "touchPoints": [{"x": x + by * i / 6, "y": y + down * i / 6}]}); ms < 20 or pause(ms)
+        seen = pg.evaluate(strip) if look else None; touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", **when(7), "touchPoints": []}); pause(500); return seen
+    still = lambda: pg.evaluate(strip) == [0, []] and pg.locator(".moving").count() == 0 and not pg.is_visible("#sheet")
+    seen = slide(120, look=True); ok("the date follows the finger, with the days on either side", seen == [110, ["Yesterday", "Tomorrow"]], seen); ok("left to right opens the day before", day() == "2026-12-31" and still(), day())
+    slide(-120); ok("right to left opens the day after", day() == "2027-01-01" and still(), day()); slide(50); ok("a short, slow slide goes back to the same day", day() == "2027-01-01" and still(), day()); slide(5, down=70); ok("scrolling from there changes nothing", day() == "2027-01-01" and still(), day())
+    slide(50, 8); ok("a quick flick is enough", day() == "2026-12-31" and still(), day()); [pg.evaluate("document.getElementById('d-next').click()") for _ in range(3)]; pause(500); ok("three quick taps on the arrow are three days", day() == "2027-01-03" and still(), day()); cal(); at("2027-01-01").click(); pause()
     pg.clock.set_fixed_time(datetime.datetime(2027, 3, 31, 3, tzinfo=datetime.timezone.utc)); pg.reload(); pg.wait_for_selector("#d-pick"); pause(); cal(); ok("today is in the last row too when its week goes on in the next month", pg.locator("#c-list [aria-current]").inner_text() == "31\nToday" and pg.locator("#c-list button").last.get_attribute("data-date") == "2027-03-31")
     pg.click(SHUT); pg.clock.set_fixed_time(datetime.datetime(2027, 1, 1, 3, tzinfo=datetime.timezone.utc)); pg.reload(); pg.wait_for_selector("#d-pick"); pause()
     rows = lambda: [x.split("\n") for x in pg.locator("#k-found li").all_inner_texts()]; box = pg.locator(".macros > div").first.bounding_box(); pg.mouse.click(box["x"] + 60, box["y"] + 40); pause()
