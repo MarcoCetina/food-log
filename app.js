@@ -149,6 +149,8 @@ const S = {
   mealsKept: [],          // the meals as they were saved. S.meals has the same ones with today's numbers
   sort: "used",           // the order of your foods: "used", "new" or "name" (see SORTS). Back to the last used next time you open the app
   sortTried: "new",       // the same for Tried, which has no "used"
+  sortMacro: "most",      // the same for the foods behind the day's protein, carbs or fat: "most", "used" or "name"
+  macro: "protein",       // which of the three that screen shows
   kind: "food",           // "meal" or "food": which list the search screen shows
   swipe: "left",          // which way to swipe a food in the diary or in a meal to remove it: "left", "right", "both" or "off"
   folder: "",             // the folder open in the meals list. Saved, so logging a food opens where you left off
@@ -347,6 +349,9 @@ function draw() {
   }
   if (!$("sh-s").hidden) paint($("sh-s"), `${esc(dayName())} · ${want.kcal ? leftText() : `${whole(eatenNow())} calories`}`);
   if ($("add-found")) paint($("add-found"), listHtml($("add-q").value, true));
+  if ($("k-found")) paint($("k-found"), macroHtml());
+  if (S.tab === "diary") paint($("mini"), miniHtml());
+  small(); // the page may have become shorter
 }
 
 /* Suggests a calorie target from the macros typed in Settings. It never changes your calories by itself.
@@ -374,6 +379,7 @@ const POUR = 200; // ml of water that one tap adds or takes away. Settings can c
 // A page's title, with the button that makes something for its list beside it: far from + Log, because it isn't about what you ate
 const titled = (title, about, job, words) => `<div class="titled"><h1>${title}</h1><button data-do="${job}" id="top-add">${words}</button></div><p>${about}</p>`;
 const dayName = () => ({ [S.today]: "Today", [shiftDay(S.today, -1)]: "Yesterday", [shiftDay(S.today, 1)]: "Tomorrow" })[S.date] || toDate(S.date).toLocaleDateString("en-NZ", { weekday: "long" });
+const daily = (opts) => { const f = new Intl.DateTimeFormat("en-NZ", opts); return (date) => f.format(toDate(date)).replace(",", ""); }; // "Tue 22 Dec", without the comma
 const eatenNow = () => total(S.day?.entries || []).kcal;
 // Worked out from the whole number that's shown, so what's eaten and what's left always make up the target
 function leftText(unit = " calories") { const left = S.targets.kcal - round(eatenNow()); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
@@ -387,17 +393,63 @@ function topHtml() {
   const text = (opts) => day.toLocaleDateString("en-NZ", opts);
   return `<div class="date">
       <button data-do="day" data-by="-1" id="d-prev" aria-label="Previous day">${ICON.left}</button>
-      <label class="pick"><b>${dayName()}</b> <small>${text(near ? { weekday: "short", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })}</small>
-        <input type="date" id="d-pick" value="${S.date}" aria-label="Choose a day"></label>
+      <button class="pick" data-do="calendar" id="d-pick" data-date="${S.date}" aria-haspopup="dialog"><b>${dayName()}</b> <small>${text(near ? { weekday: "short", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" })}</small></button>
       <button data-do="day" data-by="1" id="d-next" aria-label="Next day">${ICON.right}</button>
     </div>
     <div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? whole(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></button>
       ${want.kcal ? `<p>${leftText("")}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
     ${want.kcal ? bar(eaten / want.kcal) : ""}</div>
-    <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? round(sum[k] || 0) - want[k] : 0; return `<div><dt>${name}</dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
+    <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? round(sum[k] || 0) - want[k] : 0; return `<div><dt><button data-do="macro" data-kind="${k}" id="d-${k}" aria-label="${name}, ${whole(sum[k])} g. See which foods it came from">${name}</button></dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
     <div class="water"><button data-do="water" id="w-set">${ICON.drop}<span><b>${show(water)}</b> <small>${want.water ? `/ ${show(want.water)} ml water` : "ml water"}</small>${want.water ? bar(water / want.water) : ""}</span></button>
       <div class="pour"><button data-do="pour" data-by="-1" id="w-less" aria-label="Take away this much water">${ICON.minus}</button><label><input id="w-by" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="${want.pour || POUR}" value="${esc(S.pour)}" aria-label="How much water one tap adds, in ml">ml</label><button data-do="pour" data-by="1" id="w-more" aria-label="Add this much water">${ICON.plus}</button></div></div>`;
 }
+
+// The small line that stays at the top while you scroll. The only place that says "cal": the whole word has no room beside a date
+const onDay = daily({ day: "numeric", month: "short" }), onWeekday = daily({ weekday: "short" });
+function miniHtml() {
+  const name = dayName(), near = /^(Today|Yesterday|Tomorrow)$/.test(name);
+  return `<span class="wrap"><span>${near ? name : `<span class="wd">${onWeekday(S.date)} </span>${onDay(S.date)}`} <b>${S.day ? whole(eatenNow()) : "–"}</b> <small class="cal">cal</small></span>${macroShort(total(S.day?.entries || []))}</span>`;
+}
+// Each part of it comes when the big one it stands for has gone under it
+function small() {
+  const mini = $("mini"), big = S.tab === "diary" && document.querySelector(".big b"), macro = big && document.querySelector(".macros dd"), under = mini.offsetHeight + 4;
+  const bar = macro && macro.querySelector(".bar"); // the numbers end 6 px above their bar
+  mini.classList.toggle("on", !!big && big.getBoundingClientRect().bottom <= under);
+  mini.classList.toggle("full", !!macro && (bar ? bar.getBoundingClientRect().top - 6 : macro.getBoundingClientRect().bottom) <= under);
+}
+
+/* The calendar, one long list of weeks. logged: the days with food. It ends with this week, or with the month if that's sooner, so today is always in the last row. It starts
+   at your first day, or 3 months ago if that's earlier, and never more than 3 years back, because every day in it takes a phone time to draw. Any other day can be typed. One that's later makes the list longer,
+   up to a year ahead */
+const monthName = daily({ month: "long", year: "numeric" }), dayInFull = daily({ weekday: "long", day: "numeric", month: "long", year: "numeric" }), dayOnTop = daily({ day: "numeric", month: "short", year: "numeric" });
+function calendarHtml(logged) {
+  const all = [...logged, S.date, S.today].sort(), within = (d) => [shiftDay(S.today, -1096), d, shiftDay(S.today, 366)].sort()[1];
+  const last = within(all.at(-1)), sunday = shiftDay(last, (7 - toDate(last).getDay()) % 7), end = sunday.slice(0, 7) === last.slice(0, 7) ? sunday : shiftDay(sunday, -Number(sunday.slice(8))), from = [within(all[0]), shiftDay(S.today, -90)].sort()[0];
+  let html = "", month = "";
+  for (let d = from.slice(0, 8) + "01"; d <= end; d = shiftDay(d, 1)) {
+    const after = (toDate(d).getDay() + 6) % 7, food = logged.has(d), here = d === S.date, today = d === S.today; // after: how many days after Monday
+    if (d.slice(0, 7) !== month) {
+      html += `${month && "</div></section>"}<section><h3>${monthName(d)}</h3><div class="days">${after ? `<i class="mon" style="grid-column:span ${after}"></i>` : ""}`;
+      month = d.slice(0, 7);
+    }
+    html += `<button data-do="toDay" data-date="${d}" class="${[!after && "mon", food && "on", here && "sel", d > S.today && "late"].filter(Boolean).join(" ")}" aria-label="${dayInFull(d)}${food ? ", food logged" : ""}${here ? ", the day you're on" : ""}"${today ? ' aria-current="date"' : ""} tabindex="${here ? 0 : -1}"><span>${toDate(d).getDate()}</span>${today ? "<small>Today</small>" : ""}</button>`;
+  }
+  return `<p class="err" id="c-err" role="alert" hidden>There's no such day.</p><div class="wk" aria-hidden="true">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span>${d}</span>`).join("")}</div><div id="c-list">${html}</div></section></div>`;
+}
+// Today has its own button only while its circle is out of sight, so "Today" is never there twice
+function todayInSight() {
+  const list = $("c-list"), today = list?.querySelector("[aria-current]");
+  if (!today) return;
+  const a = today.getBoundingClientRect(), b = list.getBoundingClientRect();
+  $("c-today").hidden = a.top > b.top + a.height - 2 && a.bottom < b.bottom + 2; // under the month's name is out of sight too
+}
+// The date on top, typed: 22122026, 22/12/2026 or, with Enter, 22/12/26. Empty when there's no such day
+function typedDay(text) {
+  const n = text.replace(/\D/g, ""), [d, m, y] = [n.slice(0, 2), n.slice(2, 4), n.length === 6 ? "20" + n.slice(4) : n.slice(4)], date = `${y}-${m}-${d}`;
+  return /^20\d\d-\d\d-\d\d$/.test(date) && dayKey(toDate(date)) === date ? date : "";
+}
+function goTyped() { const date = typedDay($("c-type").value); if (date) goToDay(date); else $("c-err").hidden = false; }
+function goToDay(date) { S.picked = null; closeSheet(); showDay(date); scrollTo(0, 0); }
 
 /* What opens under the day's total: what the top has no room for, and the week. week: 7 days in a row, the last one is the day you're on */
 const MORE = [["fibre", "Fibre", "g"], ["sodium", "Sodium", "mg"], ["sugar", "Sugar", "g"], ["satfat", "Saturated fat", "g"]];
@@ -408,6 +460,28 @@ function moreHtml(week) {
     return `<div><dt>${name}</dt><dd>${entries.some((e) => e[k] != null) ? `${whole(sum[k])} ${unit}` : "–"}${want[k] ? ` <small>of ${show(want[k])} ${unit}</small>` : ""}${over > 0 ? `<small>${show(over)} ${unit} over</small>` : ""}</dd></div>`;
   }).join("");
   return `<dl class="extra">${lines}</dl><p><small>Only from foods whose label says it, so the real number can be higher.</small></p>${week ? weekHtml(week) : ""}`;
+}
+/* What opens when you tap Protein, Carbs or Fat: the foods it came from, never the meals. A food you had twice is one line, with both amounts.
+   One with none of it is left out, and one whose label doesn't say comes last, with a dash */
+const macroSorts = [["most", "Most first"], ["used", "Last used"], ["name", "A to Z"]];
+function foodsWith(kind, entries) {
+  const foods = new Map();
+  entries.forEach((e, i) => {
+    const key = e.food || `${fold(e.name)}|${fold(e.brand)}`, f = foods.get(key) || { name: e.name, had: [], much: null, last: "" }, g = sumOf(e)[kind];
+    const same = f.had.find((h) => h.unit === e.unit && h.serving === e.serving && h.grams === e.grams); // two of the same kind of amount make one: 100 g and 150 g is 250 g
+    if (same) same.amount = precise(same.amount + e.amount); else f.had.push({ ...e });
+    if (g != null) f.much = (f.much || 0) + g;
+    foods.set(key, { ...f, last: [f.last, `${e.at || ""} ${String(i).padStart(4, "0")}`].sort()[1] });
+  });
+  return [...foods.values()].filter((f) => f.much == null || round(f.much, 1) > 0);
+}
+function macroHtml() {
+  const kind = S.macro, entries = S.day?.entries || [], sum = total(entries)[kind], want = S.targets[kind], name = MACROS.find(([k]) => k === kind)[1].toLowerCase();
+  const most = (a, b) => (b.much ?? -1) - (a.much ?? -1) || byName(a, b), sorts = { most, name: byName, used: (a, b) => b.last.localeCompare(a.last) };
+  const list = foodsWith(kind, entries).sort((a, b) => (a.much == null) - (b.much == null) || sorts[S.sortMacro](a, b)), part = (f) => (100 * f.much) / sum;
+  return `<div class="stay"><div class="seg" style="--n:3" role="radiogroup" aria-label="Show">${MACROS.map(([k, word]) => `<label><input type="radio" name="macro" value="${k}"${k === kind ? " checked" : ""}>${word}</label>`).join("")}</div>
+      <h3 class="lab cols">${list.length ? sortHtml("k", S.sortMacro, macroSorts) : "<span></span>"}<span>${whole(sum)} g${want ? ` <small>of ${show(want)} g</small>` : ""}</span></h3></div>
+    ${list.length ? `<ul>${list.map((f) => `<li class="row"><span>${esc(f.name)}<small>${esc(f.had.map(amountText).join(" + "))}</small></span><b>${f.much == null ? "–" : `${show(f.much)} g`}<small>${f.much == null ? "" : part(f) < 1 ? "under 1%" : `${whole(part(f))}%`}</small></b></li>`).join("")}</ul>` : `<p class="note">${entries.length ? `Nothing you logged has ${name}.` : "Nothing logged on this day yet."}</p>`}`;
 }
 // Only days you logged count for the average, and today doesn't yet: half a day would pull it down
 function weekHtml(week) {
@@ -482,7 +556,7 @@ const gripHtml = (id, name, data) => `<button class="grip" ${data} id="${id}" ar
 const headed = (title, adding) => `<h3 class="lab cols${adding ? " by-add" : ""}"><span>${title}</span><span>Calories</span></h3>`;
 // Says how a list is ordered. Each tap changes to the next way. Used: you logged it, or put it in a meal. Newest: when it was made
 const SORTS = [["used", "Last used"], ["new", "Newest"], ["name", "A to Z"]];
-const sortHtml = (pre, now) => `<button class="order" data-do="order" id="${pre}-order">${SORTS.find(([k]) => k === now)[1]}${ICON.order}</button>`;
+const sortHtml = (pre, now, ways = SORTS) => `<button class="order" data-do="order" id="${pre}-order">${ways.find(([k]) => k === now)[1]}${ICON.order}</button>`;
 function listHtml(typed, adding) {
   if (!S.foods) return `<p class="note" role="status">${S.broken ? esc(S.broken) : "Opening your foods…"}</p>`;
   const q = typed.trim(), pre = adding ? "a" : "l", foodsOnly = adding && flow?.from === "meal"; // a meal only takes foods. The list behind it stays as it was
@@ -1278,10 +1352,27 @@ const act = {
     if (!stay) scrollTo(0, 0);
   },
   day(el) { S.picked = null; showDay(shiftDay(S.date, Number(el.dataset.by))); },
+  async calendar() {
+    const { date } = S, days = S.store && (await S.store.allDays().catch(() => null)); // without them it still opens, with no circles filled
+    if (S.date !== date || $("sheet").open) return; // a second tap, or you went on to something else meanwhile
+    screen();
+    sheet(dayOnTop(date), calendarHtml(new Set((days || []).filter((d) => d.entries?.some((e) => !isWater(e))).map((d) => d.date || d.id))), "", null, "short cal");
+    $("sh-t").innerHTML = `<button data-do="typeDate" id="c-date" aria-label="${dayOnTop(date)}. Type a date">${dayOnTop(date)}${ICON.pencil}</button><input id="c-type" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Type a date: day, month, year" hidden><button data-do="toDay" data-date="${S.today}" id="c-today" hidden>Today</button>`;
+    const list = $("c-list"), here = list.querySelector(".sel"), week = list.querySelector("h3").offsetHeight, down = (el) => Math.round((el.getBoundingClientRect().top - list.getBoundingClientRect().top) / week); // how many weeks down it is
+    list.scrollTop = list.scrollHeight; // this week
+    // one week shorter when a month would start right under the name of the one before
+    if (list.clientHeight > 4 * week && [...list.querySelectorAll("h3")].some((h) => down(h) === 1)) { list.style.setProperty("--rows", list.clientHeight / week - 1); list.scrollTop = list.scrollHeight; }
+    if (here && down(here) < 1) list.scrollTop += (down(here) - Math.floor(list.clientHeight / week / 2)) * week; // an older day opens in the middle
+    list.addEventListener("scroll", todayInSight, { passive: true });
+    todayInSight();
+  },
+  toDay: (el) => goToDay(el.dataset.date),
+  typeDate() { $("c-date").hidden = true; $("c-type").hidden = false; $("c-type").focus(); },
+  toTop: () => scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }),
   back() { const back = goBack; back?.(); },
   close: () => leave(),
   order(el) {
-    if (el.id === "tr-order") S.sortTried = S.sortTried === "new" ? "name" : "new"; else S.sort = { used: "new", new: "name", name: "used" }[S.sort];
+    if (el.id === "k-order") S.sortMacro = { most: "used", used: "name", name: "most" }[S.sortMacro]; else if (el.id === "tr-order") S.sortTried = S.sortTried === "new" ? "name" : "new"; else S.sort = { used: "new", new: "name", name: "used" }[S.sort];
     limit = 60;
     draw();
   },
@@ -1311,6 +1402,14 @@ const act = {
     if (S.date !== date || !S.day || $("sheet").open) return; // you went on to something else meanwhile
     screen();
     sheet(`${dayName()}, ${toDate(date).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}`, moreHtml(week), "", null, "short");
+  },
+  // Protein, Carbs or Fat at the top of the Diary: the same screen, open on the one you tapped
+  macro(el) {
+    if (!S.day) return;
+    S.macro = el.dataset.kind;
+    screen();
+    sheet(`${dayName()}, ${toDate(S.date).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}`, `<div id="k-found"></div>`, "", null, "short mac");
+    draw();
   },
   water() {
     screen();
@@ -1797,6 +1896,12 @@ document.addEventListener("input", ({ target: t }) => {
     pasteLength = t.value.length;
     if (jump > 12) act.readPaste();
   }
+  if (t.id === "c-type") { // the slashes come by themselves, and the last number of the year goes there
+    const n = t.value.replace(/^(\d)\D+/, "0$1/").replace(/^(\d\d)\D+(\d)\D+/, "$1/0$2/").replace(/\D/g, "").slice(0, 8), text = [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join("/");
+    if (t.value !== text) t.value = text;
+    $("c-err").hidden = true;
+    if (n.length === 8) goTyped();
+  }
   if (t.id === "b-paste") {
     const jump = t.value.length - pasteLength;
     pasteLength = t.value.length;
@@ -1808,6 +1913,7 @@ document.addEventListener("change", ({ target: t }) => {
   if (t.id === "to") flow.slot = t.value;
   if (t.id === "a-slot" && $("a-go").dataset.follows) $("a-go").textContent = `Log to ${slotName(t.value)}`;
   if (t.name === "add-kind" || t.name === "lib-kind") { S.picked = null; S.kind = t.value; limit = 60; draw(); }
+  if (t.name === "macro") { S.macro = t.value; draw(); $("sh-b").scrollTop = 0; $("k-found").querySelector(":checked").focus({ preventScroll: true }); }
   if (t.name === "unit") {
     const n = amountNow(), { food } = flow, was = flow.unit;
     // to grams or back keeps the same quantity; picking a spoon starts at 1
@@ -1817,7 +1923,6 @@ document.addEventListener("change", ({ target: t }) => {
   }
   if (t.id === "f-startin") startBox();
   if (t.id === "f-measure") { startBox(); spoonBoxes("measure"); }
-  if (t.id === "d-pick" && t.value) showDay(t.value);
   if (t.id === "shoot" || t.id === "choose") readPhotos([...t.files]);
   if (t.id === "b-file" && t.files[0]) t.files[0].text().then((text) => $("b-err") && openBackupText(text));
   if (t.name === "which") openConnect(t.value);
@@ -1899,10 +2004,16 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     return moveRow(e.target, [...li.parentNode.children].indexOf(li) + (e.key === "ArrowUp" ? -1 : 1));
   }
+  if (e.target.matches?.("#c-list button") && /^Arrow/.test(e.key)) { // a day or a week further, with a keyboard
+    const days = [...document.querySelectorAll("#c-list button")];
+    e.preventDefault();
+    return days[days.indexOf(e.target) + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]]?.focus();
+  }
   if (e.key !== "Enter" || e.target.tagName !== "INPUT" || e.isComposing || /checkbox|radio|file/.test(e.target.type)) return;
   e.preventDefault(); // or the same key press would also press whichever button gets the focus next
   if (e.target.type === "search") e.target.blur(); // hides the phone keyboard so the results can be seen
   else if (e.target.id === "ai-key") act.useKey();
+  else if (e.target.id === "c-type") goTyped();
   else if (flow?.picked) e.target.blur(); // the button removes foods then, and Enter in the name shouldn't
   else if (e.target.closest("dialog")) $("sh-f").querySelector(".pri")?.click();
   else e.target.blur(); // the targets in Settings save when you leave the box
@@ -1954,6 +2065,8 @@ function aboveKeyboard() {
   if (typing) { style.setProperty("--shown", `${seen.height}px`); style.setProperty("--from", `${seen.offsetTop}px`); }
 }
 
+for (const moved of ["scroll", "resize"]) addEventListener(moved, small, { passive: true });
+addEventListener("resize", todayInSight);
 // + Log makes room: it floats over the calories, so it goes away while you scroll down to read. It's back when you scroll up a little,
 // and at the end of the day, where there's nothing under it
 let scrolledFrom = 0, pageEnd = 0;

@@ -22,14 +22,14 @@
   --bg:light-dark(#fff,#17101a);--ink:light-dark(#1d1020,#f5edf6);--mute:light-dark(#66576a,#bbaabf);--item:light-dark(#504956,#d3c8d6);
   --desk:light-dark(#efe7f1,#17101a);--card:light-dark(#fff,#271b2b);--on-card:light-dark(#f5eef6,#3a2a40);
   --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
-  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);
+  --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);--today:light-dark(#842796,#db98e8); /* --today is only for the word Today in the calendar, so it isn't taken for a month's name */
   /* Sizes: seven for text, one corner and one height, so every screen looks like the same app. --big is for the one number a screen is about */
   --tiny:13px;--small:14px;--text:16px;--strong:18px;--title:22px;--page:32px;--big:clamp(44px,13.5vw,60px);--r:12px;--tall:48px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-@supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--pick:#451a4c;--here:#eadcec}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
+@supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--pick:#451a4c;--here:#eadcec;--today:#842796}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(172px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%} /* an iPhone on its side makes some text bigger otherwise */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:52px} /* an iPhone on its side makes some text bigger otherwise. The padding keeps clear of the small line */
 h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0;min-height:44px}
@@ -64,15 +64,14 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 #band h1{font-size:var(--page);font-weight:800;line-height:1.05;padding-top:14px}#band .titled+p{padding-block:2px 4px}
 .titled{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:6px}#band .titled h1{padding-top:0}
 .titled button{flex:none;min-height:var(--tall);padding:0 16px;border-radius:var(--r);background:#fff;color:var(--band);font-weight:700}
-.date{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;margin-inline:-10px}
-.date button{flex:none;width:48px;display:grid;place-items:center}
+.date{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;margin-inline:-10px}
+.date>button:not(.pick){flex:none;width:48px;display:grid;place-items:center}
 .pick{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:0 8px;min-height:44px;padding-inline:4px;line-height:1.2}
 .pick b{font-size:var(--strong)}
 .pick small{color:var(--band-mute)}
-.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.pick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 .big{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;padding-block:6px 10px}
-/* The day's total is a button, and so is everything beside it down to the macros: one big place to tap. It doesn't shrink when pressed, or the tap would miss */
+/* The day's total is a button, and so is everything beside it: one big place to tap. Protein, Carbs and Fat are three more, each with its number and bar.
+   They don't shrink when pressed, or the tap would miss */
 .now{position:relative}.big button:not(.sec){display:flex;align-items:baseline;gap:8px;text-align:start}
 #d-more::after{content:"";position:absolute;inset:0}#d-more:active{transform:none}#d-target{position:relative;z-index:1}
 .big b{font-size:var(--big);font-weight:700;line-height:.86;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -84,11 +83,20 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
 .bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
 .macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:12px}
 .macros .bar{height:5px;margin-top:6px}
+.macros div{position:relative;z-index:1}.macros div:active{opacity:.7}.macros button{min-height:0}.macros button:active{transform:none;opacity:1}.macros button::after{content:"";position:absolute;inset:-8px -6px}
 .macros dt{color:var(--band-mute);font-size:var(--small)}
 .macros dd{font-size:var(--strong);font-weight:600;line-height:1.25}
 .macros small{color:var(--band-mute);font-size:var(--tiny)}.macros .over{display:block;padding-top:4px;color:#fff;font-weight:700}
 /* An open folding phone, or a computer: calories on the left, macros next to them */
 @media(min-width:600px){.now{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}.now .macros{padding-top:2px}}
+/* The small line that stays while you scroll: the day and its calories come when the big number has gone, and the macros when the big ones have,
+   so nothing is ever there twice, and a total always is. See small() in app.js. It isn't a control that shrinks when pressed */
+#mini{position:fixed;inset:0 0 auto;z-index:4;width:100%;padding-top:env(safe-area-inset-top,0px);background:var(--band);color:#fff;text-align:start;white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s;--ring:var(--acc)}
+#mini.on{opacity:1;visibility:visible}#mini:active{transform:none}#mini.on:active{opacity:1}
+#mini .wrap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+#mini b{font-size:var(--strong);font-weight:700;margin-inline-start:6px;font-variant-numeric:tabular-nums}#mini small{color:var(--band-mute)}
+#mini .pcf{color:#fff;opacity:0;transition:opacity .15s}#mini.full .pcf{opacity:1}
+@media(max-width:350px){#mini :is(.cal,.wd){display:none}} /* the longest date, "Wed 30 Sept", has no room there */
 .water{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:8px;font-size:var(--small);border-top:1px solid rgb(255 255 255/.24)}
 .water>button{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
 .water span{flex:1}.water b{font-size:var(--text);font-weight:600}.water small{color:var(--band-mute);font-size:var(--tiny)}.water .i{width:18px;height:18px}
@@ -170,6 +178,7 @@ body:has(#diary){background:var(--desk)}
 /* Sheet: every step of adding or editing opens in here */
 dialog{border:0;padding:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--bg);color:var(--ink)}
 dialog[open]{display:flex;flex-direction:column}
+@media(max-width:699px){dialog:not(.page){padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}} /* clear of a camera on one side, such as on a folding iPhone */
 html:has(dialog[open]){overflow:hidden} /* the page behind stays still */
 #sh-t:focus{outline:0}
 dialog::backdrop{background:rgb(29 16 32/.6)}
@@ -187,6 +196,26 @@ dialog::backdrop{background:rgb(29 16 32/.6)}
 /* .short: a small task gets a small panel, as tall as what's in it, by your thumb */
 dialog.short{height:fit-content;max-height:100%;margin-block:auto 0;border-radius:18px 18px 0 0}.short .sb{flex:0 1 auto}.short .sh{padding-top:6px}
 @media(min-width:700px){dialog.short{margin-block:auto;border-radius:18px}}
+/* The calendar. A filled circle is a day with food, a ring is the day you're on, and today says Today.
+   A month's name stays on top while its weeks go under it. It's as tall as a week,
+   the list is a whole number of them (--rows) and it only stops between two: so a circle is never cut in half */
+.cal{--week:56px}.cal .sh{border:0;padding-bottom:0}.cal .sb{padding:0;overflow:hidden}
+.cal h2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#c-date{display:flex;align-items:center;gap:10px;width:auto;white-space:nowrap}#c-date svg{width:20px;height:20px;color:var(--mute)}
+#c-type{width:168px;min-height:44px;margin-inline-start:-10px;padding:0 9px;border:1px solid var(--edge);border-radius:var(--r);background:var(--field);font-weight:700}#c-type:focus{border-color:var(--pick);box-shadow:0 0 0 1px var(--pick);outline:0} /* purple: the owner reads orange here as a warning */
+#c-today{width:auto;min-height:44px;padding:0 14px;border-radius:var(--r);background:var(--field);font-size:var(--text);font-weight:700}
+.cal .err{padding:0 16px 6px}
+.wk,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}.wk{padding:2px 8px 4px;color:var(--mute);font-size:var(--tiny)}
+#c-list{height:448px;height:max(var(--week),min(var(--rows,8)*var(--week),round(down,var(--shown,100dvh) - 122px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px),var(--week))));overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scroll-padding-top:var(--week);padding:0 8px}
+#c-list h3{position:sticky;top:0;z-index:1;background:var(--bg);height:var(--week);display:flex;align-items:flex-end;padding:0 10px 8px;font-size:var(--strong);font-weight:700}#c-list .mon{scroll-snap-align:start}
+.days>*{height:var(--week)}.days button{display:grid;justify-items:center;align-content:start;grid-template-rows:43px 12px}
+.days span{display:grid;place-items:center;width:32px;height:32px;margin:5px;border-radius:18px;font-variant-numeric:tabular-nums}
+.days small{font-size:var(--tiny);line-height:12px;font-weight:700;color:var(--today)}
+.days .late span{color:var(--mute)}.days .on span{background:var(--pick);color:var(--bg);font-weight:600}
+.days .sel span{box-shadow:0 0 0 2px var(--bg),0 0 0 4.5px var(--pick)}
+/* The foods behind the day's protein, carbs or fat. Always the same height, so the switch stays under your finger, and it stays on top while the list moves */
+dialog.mac{height:calc(100% - 96px)}.mac .sh{border:0;padding-bottom:0}.mac .sb{flex:1;padding-top:0}.mac .stay{position:sticky;top:0;z-index:1;background:var(--bg);padding-top:2px}.mac .stay .seg{margin-top:0}.mac li.row:active{background:none;box-shadow:none}
+@media(min-width:700px){dialog.mac{height:min(720px,94vh)}}
 /* .page: logging to a day is still the Diary, so it keeps the purple top and the menu, which moves in here meanwhile (sheet() in app.js) */
 dialog.page{width:100%;height:100%;margin:0;border-radius:0}
 .page .sh{background:var(--band);color:#fff;border:0;--ring:var(--acc);padding-inline:max(16px,env(safe-area-inset-left,0px),calc(50% - 344px)) max(4px,env(safe-area-inset-right,0px),calc(50% - 356px));padding-bottom:12px}
@@ -293,6 +322,7 @@ dialog #toast{bottom:calc(16px + env(safe-area-inset-bottom,0px))}.page #toast{b
 </head>
 <body>
 <header id="band"><div class="wrap" id="top"></div></header>
+<button id="mini" data-do="toTop"></button>
 <main class="wrap" id="view"></main>
 <nav id="tabs" aria-label="Sections"><div class="wrap">
   <button data-do="tab" data-tab="diary" id="t-diary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg>Diary</button>

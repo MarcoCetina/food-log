@@ -25,7 +25,7 @@ with one or two plain sentences about what's different.
    The plus in "Lunch +" logs to Lunch. In a list the button is a word: a plus beside the calories looks as if it raises them.
    A plus never means open. Something that opens has the down arrow, which turns when it's open. How a list is sorted changes with a tap, one way after the
    other: the owner hates a dropdown there.
-   Always say "calories", never kcal or energy.
+   Always say "calories", never kcal or energy. The one exception is "1,727 cal" in the small line that stays while the Diary scrolls: beside a date, the whole word has no room.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
    Every other amount is written already worked out too: "0.25 scoop", "3 biscuits (49.5 g)", never "0.25 × 1 scoop" (`servingTimes()`).
@@ -159,7 +159,7 @@ The browser tests need `pip install playwright pillow` and `playwright install c
 cost nothing and need no connection. Pictures of the screens land in `tests/shots/`: look at the ones you changed. Every
 change comes with a check for it, and all five must pass.
 
-**Phones it must work on:** iPhone (Safari), Samsung Galaxy Fold closed (about 360 px wide) and open (about 752), in Chrome and Samsung
+**Phones it must work on:** iPhone (Safari), iPhone Duo closed (466 by 678), open (669 by 951) and on its side, Samsung Galaxy Fold closed (about 360 px wide) and open (about 752), in Chrome and Samsung
 Internet. Safari has no barcode reader, doesn't shorten the page for its keyboard (`aboveKeyboard()` in `app.js`), and may clear a
 website's data after a week unless it's opened from the home screen. Style a control yourself instead of leaving it to the browser.
 
@@ -173,8 +173,14 @@ anything else. The main button is always in `foot` of `sheet()`, at the bottom a
 logging to a day, which is still the Diary: it keeps the purple top and the menu, and has an arrow back instead of the cross that closes a panel; "short" for a small task; and a whole sheet for a form.
 In the Diary each category is a white card (`.cat`) on a light purple page, with a plain list inside: a card for every food would be slower to read.
 A meal or a food that's alone in its category shows no numbers of its own, because the heading right above already says them.
-The top of the Diary, from the calories to the macros, is one button. It has no arrow, because the owner found it clutter. It opens fibre, sodium, sugar, saturated fat and the last
-7 days (`moreHtml()`). Anything more about a day goes in there, never on the Diary itself.
+The top of the Diary is one button, except Protein, Carbs and Fat. None has an arrow, because the owner found it clutter. The calories open fibre, sodium, sugar, saturated fat and the last
+7 days (`moreHtml()`). Protein, Carbs and Fat open the foods they came from (`macroHtml()`): never the meals, most first, with a switch between the three. Anything more about a day goes in
+those two, never on the Diary itself.
+While the Diary scrolls, a small line stays on top (`small()`): the day and its calories come when the big number has gone, and the macros when the big ones have. So nothing is there twice,
+and there's always a total. It never shows a year, which has no room on a closed Fold.
+The calendar is the app's own (`calendarHtml()`), because the phone's filled the day you chose, and the owner read that as "I logged food". Filled now means food, a ring is the day you're on, and
+today says Today, the one word in a brighter purple (`--today`), because in black it looked like a month's name. No tick, which marks a wrong answer in Japanese schools, no explanation under it, and no orange, which the owner reads as a warning. The date on top can be typed. The month's name stays
+on top, and nothing is ever cut in half: a month's name is as tall as a week, and the list stops only between weeks.
 "Expand all" and "Collapse all" above the first card are grey words, and only there when the day has two or more meals.
 What's over a target is said in words, not only with a full bar. A switch between a few choices is white with
 the chosen one filled in purple, never tinted like a box to type in. There are no lines in a list, not

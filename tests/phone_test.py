@@ -1,7 +1,7 @@
 """The normal app on a phone: no AI, scanning, backups, moving to a new phone, connecting each AI, and no connection.
 Open Food Facts and the AI companies are replaced by stand-ins, so nothing here uses the internet or costs anything.
 Run it from anywhere: python3 tests/phone_test.py"""
-import base64, hashlib, json, re, subprocess, urllib.parse
+import base64, datetime, hashlib, json, re, subprocess, urllib.parse
 from common import SHUT, PHONE, ROOT, SHOTS, chrome, errors, finish, listen, my_data, ok, serve
 from PIL import Image
 
@@ -94,7 +94,7 @@ with chrome() as b:
     pause = lambda ms=300: pg.wait_for_timeout(ms)
     def kcal(page=None):
         """The day's exact total, worked out from what's kept. The top of the diary has to show the same, in whole numbers."""
-        page = page or pg; top, date = page.inner_text(".big b").replace(",", ""), page.input_value("#d-pick")
+        page = page or pg; top, date = page.inner_text(".big b").replace(",", ""), page.get_attribute("#d-pick", "data-date")
         exact, whole = page.evaluate("(list) => { const { kcal } = total(list); return [show(kcal), whole(kcal)].map((x) => x.replace(/,/g, '')); }", next((d["entries"] for d in saved("days", page) if d["date"] == date), []))
         return exact if whole == top else f"{exact}, but the top says {top}"
     sheet = lambda: pg.inner_text("#sheet")
@@ -476,9 +476,37 @@ with chrome() as b:
     eat("oats"); eat("oil"); text = panel(); ok("fibre and sodium of the day, only from what has them", pg.locator(".extra dd").all_inner_texts()[:3] == ["8 g of 30 g", "1,500 mg of 2,000 mg", "–"], pg.locator(".extra dd").all_inner_texts()); ok("today isn't in the average yet", "after your first whole day" in text and "500" in pg.locator(".week").first.inner_text(), text); shot("43-panel"); shut()
     eat("oats"); panel(); ok("too much sodium is said in words", "1,000 mg over" in pg.locator(".extra dd").nth(1).inner_text(), pg.locator(".extra dd").all_inner_texts()); shut()
     pg.click("#d-prev"); pause(); eat("oats"); pg.click("#d-prev"); pause(); pg.click("#d-prev"); pause(); eat("oats"); eat("oil"); pg.click("#d-next"); pause(); pg.click("#d-next"); pause(); pg.click("#d-next"); pause()
-    r = pg.locator(".macros dd").nth(1).bounding_box(); pg.mouse.click(r["x"] + 10, r["y"] + 8); pause(); text = pg.inner_text("#sheet"); ok("a tap on the macros opens it too", pg.is_visible("#sheet .week") if pg.locator(".week").count() == 1 else pg.locator("#sheet .week").count() == 2)
+    r = pg.locator(".big p").bounding_box(); pg.mouse.click(r["x"] + 10, r["y"] + 8); pause(); text = pg.inner_text("#sheet"); ok("a tap beside the calories opens it too", pg.locator("#sheet .week").count() == 2)
     ok("the average is of the days logged, without today", "450 a day, target 1,000" in text and "2 days you logged, not today" in text and pg.locator(".week").first.locator("i").count() == 3, text); shut(); ok("it closes back to the same day", pg.inner_text(".pick b") == "Today")
     pg.click("#t-settings"); pause(); pg.fill("#g-fibre", "25"); pg.press("#g-fibre", "Tab"); pause(); pg.click("#t-diary"); pause(); ok("Settings changes the target", "of 25 g" in panel()); shut(); ctx.close()
+
+    # ---------- the small line on top, the calendar, and the foods behind protein, carbs and fat ----------
+    ctx, net, pg = phone([], dict(targets=dict(kcal=1000, protein=50, carbs=100, fat=40))); pg.clock.set_fixed_time(datetime.datetime(2027, 1, 1, 3, tzinfo=datetime.timezone.utc)); pg.reload(); pg.wait_for_selector("#d-pick"); pause()
+    pg.evaluate("""async () => { const store = await phoneStore(), f = (id, name, amount, unit, protein, more) => ({ id: name + amount, slot: "lunch", at: "2027-01-01T01:00:00.000Z", food: id, name, amount, unit, serving: "100 g", grams: 100, kcal: 100, protein, carbs: 10, fat: 0, ...more });
+      const day = [f("oats", "Oats", 100, "g", 10), f("beef", "Mince", 200, "g", 20, { group: "g1", groupName: "Big lunch" }), f("oats", "Oats", 150, "g", 10, { slot: "dinner", at: "2027-01-01T02:00:00.000Z" }), f("bar", "Acme bar", 1, "serving", null, { carbs: null }), f("oil", "Oil", 10, "g", 0, { carbs: 0, fat: 100 })];
+      const more = [...Array(25)].map((_, i) => f("x" + i, "Food " + i, 1, "g", 0, { carbs: 0 })), put = (date, entries, water = 0) => store.put("days", date, { date, entries, water });
+      await put("2027-01-01", [...day, ...more]); await put("2026-12-22", day); await put("2026-12-20", [], 600); await put("2026-10-05", day); }"""); pg.reload(); pg.wait_for_selector("#d-pick"); pause()
+    line = lambda: (pg.evaluate("document.getElementById('mini').className"), pg.inner_text("#mini").replace("\n", " ") if pg.is_visible("#mini") else ""); to = lambda y: (pg.evaluate(f"scrollTo(0, {y})"), pause(250))
+    ok("no small line at the top", line() == ("", ""), line()); big, macro = (pg.evaluate(f"document.querySelector('{q}').getBoundingClientRect().bottom") for q in (".big b", ".macros dd"))
+    to(big - 40); ok("the day and its calories come when the big number goes, and the macros aren't there twice", line()[0] == "on" and "Today" in line()[1] and "cal" in line()[1] and pg.evaluate("getComputedStyle(document.querySelector('#mini .pcf')).opacity") == "0", line())
+    to(macro - 40); ok("the macros come when the big ones go", line()[0] == "on full" and pg.evaluate("getComputedStyle(document.querySelector('#mini .pcf')).opacity") == "1", line()); shot("44-line")
+    ok("it goes from edge to edge", pg.evaluate("(() => { const r = document.getElementById('mini').getBoundingClientRect(); return [r.left, r.top, r.right - document.documentElement.clientWidth]; })()") == [0, 0, 0]); pg.click("#mini"); pause(900); ok("a tap on it goes back to the top", pg.evaluate("scrollY") == 0 and line()[0] == "")
+    day, cal = lambda: pg.get_attribute("#d-pick", "data-date"), lambda: (pg.click("#d-pick"), pause(350)); cal(); at = lambda d: pg.locator(f"#c-list [data-date='{d}']")
+    ok("the calendar: filled is a day with food, and water alone isn't", "on" in at("2026-12-22").get_attribute("class").split() and at("2026-12-22").get_attribute("aria-label") == "Tuesday 22 December 2026, food logged" and "on" not in at("2026-12-20").get_attribute("class").split(), at("2026-12-22").get_attribute("aria-label"))
+    ok("today says Today and has the ring, in the last row", at("2027-01-01").inner_text() == "1\nToday" and "sel" in at("2027-01-01").get_attribute("class") and pg.evaluate("Math.abs(document.querySelector('#c-list [aria-current]').getBoundingClientRect().bottom - document.getElementById('c-list').getBoundingClientRect().bottom) < 1") and not pg.is_visible("#c-today")); ok("in its own colour, not the black of the months", pg.evaluate("[...new Set(['#c-list [aria-current] small', '#c-list h3', '.days .on span'].map((q) => getComputedStyle(document.querySelector(q)).color))].length") == 3)
+    whole = """() => { const l = document.getElementById("c-list"), b = l.getBoundingClientRect(), W = l.querySelector("h3").offsetHeight; return [...l.querySelectorAll(".days button")].every((e) => { const t = (e.getBoundingClientRect().top - b.top) / W; return Math.abs(t - Math.round(t)) < 0.02; }) && [...l.querySelectorAll("h3")].some((h) => Math.abs(h.getBoundingClientRect().top - b.top) < 1); }"""
+    cuts = [pg.evaluate(whole)]; shot("45-calendar")
+    for by in (-90, -333, -120, 45): pg.evaluate(f"document.getElementById('c-list').scrollBy(0, {by})"); pause(250); cuts.append(pg.evaluate(whole))
+    ok("no circle is ever cut, and the month's name stays on top", all(cuts), cuts); ok("Today is a button once it's out of sight", pg.is_visible("#c-today")); at("2026-12-22").click(); pause(); ok("a tap opens that day", day() == "2026-12-22" and not pg.is_visible("#sheet") and "Tuesday" in pg.inner_text("#d-pick"), day())
+    to(macro); ok("the small line says which day", "Tue 22 Dec" in line()[1], line()); to(0); cal(); pg.click("#c-date"); pg.keyboard.type("31022026"); pause(); ok("a date that doesn't exist says so", pg.is_visible("#c-err") and pg.input_value("#c-type") == "31/02/2026", pg.input_value("#c-type"))
+    pg.fill("#c-type", ""); pg.keyboard.type("5/10/26"); pg.keyboard.press("Enter"); pause(); ok("a typed date opens that day", day() == "2026-10-05", day()); cal(); ok("and the calendar opens on it", pg.evaluate("(() => { const r = document.querySelector('.sel').getBoundingClientRect(), b = document.getElementById('c-list').getBoundingClientRect(); return r.top > b.top && r.bottom < b.bottom; })()"))
+    pg.click("#c-today"); pause(); ok("Today is one tap", day() == "2027-01-01", day())
+    pg.clock.set_fixed_time(datetime.datetime(2027, 3, 31, 3, tzinfo=datetime.timezone.utc)); pg.reload(); pg.wait_for_selector("#d-pick"); pause(); cal(); ok("today is in the last row too when its week goes on in the next month", pg.locator("#c-list [aria-current]").inner_text() == "31\nToday" and pg.locator("#c-list button").last.get_attribute("data-date") == "2027-03-31")
+    pg.click(SHUT); pg.clock.set_fixed_time(datetime.datetime(2027, 1, 1, 3, tzinfo=datetime.timezone.utc)); pg.reload(); pg.wait_for_selector("#d-pick"); pause()
+    rows = lambda: [x.split("\n") for x in pg.locator("#k-found li").all_inner_texts()]; box = pg.locator(".macros > div").first.bounding_box(); pg.mouse.click(box["x"] + 60, box["y"] + 40); pause()
+    ok("a tap on Protein shows its foods, not the meal: most first, one line for a food eaten twice, and the unknown one last", rows() == [["Mince", "200 g", "40 g", "62%"], ["Oats", "250 g", "25 g", "38%"], ["Acme bar", "100 g", "–"]], rows()); shot("46-protein")
+    ok("with the day's total, as at the top", "65 g of 50 g" in pg.inner_text("#k-found .cols"), pg.inner_text("#k-found .cols")); pg.click("#k-order"); pause(150); ok("then Last used", pg.inner_text("#k-order").strip() == "Last used" and rows()[0][0] == "Oats", rows()); pg.click("#k-order"); pause(150); ok("then A to Z", pg.inner_text("#k-order").strip() == "A to Z" and [r[0] for r in rows()] == ["Mince", "Oats", "Acme bar"], rows())
+    y = pg.locator("#k-found .seg").bounding_box()["y"]; pg.locator("#k-found .seg label", has_text="Fat").click(); pause(150); ok("Fat is one tap away, in the same place, and leaves out what has none", [r[0] for r in rows()] == ["Oil"] and pg.locator("#k-found .seg").bounding_box()["y"] == y, rows()); pg.click(SHUT); pause(); pg.click("#d-carbs"); pause(); ok("and Carbs opens on Carbs", pg.is_checked("#k-found [value=carbs]") and [r[0] for r in rows()] == ["Mince", "Oats", "Acme bar"], rows()); ctx.close()
 
     # ---------- everything can be changed in the app ----------
     ctx, net, pg = phone([dict(shake, source="https://www.example.com/label")]); pg.click("#add-lunch"); pause(); pg.fill("#add-q", "test shake"); pause(150); pg.locator("#add-found .row").first.click(); pause(150); pg.click("#a-go"); pause()

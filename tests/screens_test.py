@@ -32,6 +32,7 @@ with browsers() as (chrome, safari):
         return ctx, page
 
     for name, browser, width, height, more in [("iphone", webkit, 393, 660, {"user_agent": IPHONE}), ("iphone-side", webkit, 734, 340, {"user_agent": IPHONE}),
+                                               ("iphone-duo-closed", webkit, 466, 678, {"user_agent": IPHONE}), ("iphone-duo-open", webkit, 669, 951, {"user_agent": IPHONE}), ("iphone-duo-side", webkit, 951, 669, {"user_agent": IPHONE}),  # sizes: getchonky.app/blog/iphone-duo-screen-sizes
                                                ("fold-closed", chrome, 360, 740, {}), ("fold-open", chrome, 752, 740, {}), ("fold-side", chrome, 840, 300, {}), ("fold-dark", chrome, 360, 740, {"color_scheme": "dark"}), ("small", chrome, 320, 640, {})]:
         ctx, pg = open_on(browser, width, height, **more)
         pause = lambda ms=200: pg.wait_for_timeout(ms)
@@ -47,6 +48,10 @@ with browsers() as (chrome, safari):
         pg.locator("#add-found .row").first.click(); look("amount"); top, bottom = pg.evaluate(BUTTON)
         ok(f"{name}: the button is on the screen, with room above it", bottom <= height and top > height * 0.6, (top, bottom))
         pg.click("#a-go"); look("logged"); ok(f"{name}: it logs", pg.inner_text(".big b") == "210")
+        pg.click("#d-pick"); look("calendar"); pg.click("#c-date"); look("calendar-typing"); pg.click(SHUT); pause(); pg.click("#d-protein"); look("protein"); pg.click(SHUT); pause()
+        room = pg.evaluate("""() => { const m = document.getElementById("mini"), old = [m.className, m.innerHTML]; m.className = "on full"; m.querySelector(".wrap > span").innerHTML = '<span class="wd">Wed </span>30 Sept <b>4,888</b> <small class="cal">cal</small>'; m.querySelector(".pcf").innerHTML = "<i>P</i> 288g <i>C</i> 288g <i>F</i> 188g";
+          const [a, b] = m.firstChild.children, r = [b.getBoundingClientRect().left - a.getBoundingClientRect().right, innerWidth - b.getBoundingClientRect().right, m.offsetHeight]; [m.className, m.innerHTML] = old; return r; }""")
+        ok(f"{name}: the longest date and the biggest numbers fit in the small line", room[0] >= 6 and room[1] >= 15 and room[2] >= 44, room)
         pg.click("#t-foods"); look("foods"); pg.click("#top-add"); pause(); pg.click("#new-type"); look("form"); closed = pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').transform"); pg.click("summary"); look("details")
         ok(f"{name}: More details has the arrow, which turns", pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').content") == '""' and closed != pg.evaluate("getComputedStyle(document.querySelector('summary'), '::after').transform")); pg.click(SHUT); pg.click("#t-settings"); look("settings")
         ok(f"{name}: no main button in Settings, and the tabs stay put", not pg.is_visible("#t-add") and pg.locator("#top-add").count() == 0 and pg.locator("#t-diary").bounding_box() == first)

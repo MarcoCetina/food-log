@@ -21,7 +21,7 @@ with chrome() as b:
     def kcal():
         """The day's exact total, worked out from what's kept. The top of the diary has to show the same, in whole numbers."""
         top = pg.inner_text(".big b").replace(",", "")
-        exact, whole = pg.evaluate("(list) => { const { kcal } = total(list); return [show(kcal), whole(kcal)].map((x) => x.replace(/,/g, '')); }", lst("days").get(pg.input_value("#d-pick"), {}).get("entries", []))
+        exact, whole = pg.evaluate("(list) => { const { kcal } = total(list); return [show(kcal), whole(kcal)].map((x) => x.replace(/,/g, '')); }", lst("days").get(pg.get_attribute("#d-pick", "data-date"), {}).get("entries", []))
         return exact if whole == top else f"{exact}, but the top says {top}"
     wide = lambda: pg.evaluate("document.documentElement.scrollWidth - innerWidth")
 
