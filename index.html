@@ -128,8 +128,8 @@ button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{tran
    --desk is what the cards lie on. A card changes --bg and --field, so what's in it (a highlight, a swipe) follows by itself */
 body:has(#diary){background:var(--desk)}
 .cat{--bg:var(--card);--field:var(--on-card);background:var(--bg);border-radius:var(--r);margin:0 -8px 6px;padding:0 12px}.cat:first-child{margin-top:8px}
-/* "Expand all": quiet, and it takes a tap 44 px high without pushing the first card down that far */
-.all{position:relative;z-index:1;display:block;margin:-2px -8px -10px auto;padding:0 12px;color:var(--mute);font-size:var(--small)}
+/* "Expand all": quiet, and it takes a tap 44 px high without pushing the first card down that far. The words are exactly halfway between the purple top and the card */
+.all{position:relative;z-index:1;display:block;margin:-4.7px -8px -7.3px auto;padding:0 12px;color:var(--mute);font-size:var(--small)}
 .cat:has(>ul>li:not(.going)){padding-bottom:4px}
 .cat h2{align-items:center;min-height:48px;padding-block:0}.cat h2+small{margin-top:-8px;padding-bottom:2px;pointer-events:none} /* it lies over the bottom of "Dinner +", and lets a tap there through */
 .cat .row{padding-block:4px}.cat .in .row{padding-block:3px}
