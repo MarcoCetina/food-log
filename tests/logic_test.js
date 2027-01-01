@@ -4,8 +4,8 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const dir = process.argv[2] || __dirname + "/..";
 const ctx = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob });
 vm.runInContext(["basics", "my-data", "foods", "share", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
-  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
-const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
+  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, exactly, carbsOf, asksFibre, caloriesFromMacros, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
+const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, exactly, carbsOf, asksFibre, caloriesFromMacros, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
 
 let failed = 0, passed = 0;
 const near = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) <= 0.6);
@@ -76,7 +76,7 @@ eq("no rounding of spoon weights on import", [spread.spoon, show(total([{ ...spr
 eq("spoon starting quantities use the spoon weight", ownData({ foods: [{ ...spread, id: "spread", opens: "2 teaspoons" }] }).foods[0].start, 2 * (15.55 / 3) / 100);
 eq("keep all the digits on the label", parsed('{"grams":12.123456789,"kcal":20.123456789}').kcal, 20.123456789);
 eq("a small number can come back from the form", num("2.5e-7"), 0.00000025);
-eq("a change of serving size keeps half a calorie on the right side", vm.runInContext('whole(total([freshItem({amount:1,unit:"serving",grams:50},{grams:115,kcal:111.55})]).kcal)', ctx), "49");
+eq("a change of serving size keeps half a calorie on the right side", vm.runInContext('show(total([freshItem({amount:1,unit:"serving",grams:50},{grams:115,kcal:111.55})]).kcal)', ctx), "48.5");
 const banana = basicFood(BASICS.find((b) => b[1] === "Banana"));
 eq("banana per serving", [banana.kcal, banana.grams, banana.serving], [111.55, 115, "1 banana"]);
 eq("2 bananas", Math.round(total([{ ...banana, amount: 2, unit: "serving" }]).kcal), 223);
@@ -85,24 +85,66 @@ eq("missing values count as zero", total([{ kcal: 100, protein: null, amount: 1,
 eq("show", [show(1234.4), show(3.44), show(0.25), show(null)], ["1,234.4", "3.4", "0.3", "–"]);
 eq("a half goes up, whatever the computer makes of it", [3 * 0.15, 0.6 * (2.5 / 30), 21 * (2.5 / 50), -0.01].map(show), ["0.5", "0.1", "1.1", "0"]);
 { // Every food in the app, counted and weighed, against sums worked out separately with whole numbers only (BigInt), which can't have that noise
-  const { unitSize, inWhole, foods } = vm.runInContext("({ unitSize, inWhole: whole, foods: [...MINE.foods, ...BASICS.map(basicFood)] })", ctx), nutrients = vm.runInContext("NUTRIENTS", ctx), wrong = [];
+  const { unitSize, foods } = vm.runInContext("({ unitSize, foods: [...MINE.foods, ...BASICS.map(basicFood)] })", ctx), nutrients = vm.runInContext("NUTRIENTS", ctx), wrong = [];
   const exact = (n) => { const [a, b = ""] = String(n).split("."); return [BigInt(a + b), 10n ** BigInt(b.length)]; }, times = (...parts) => parts.reduce(([a, b], [c, d]) => [a * c, b * d], [1n, 1n]);
-  const { format } = new Intl.NumberFormat("en-NZ"), text = ([a, b], per) => format(Number((2n * a * per + b) / (2n * b)) / Number(per)); // per 10: one decimal, per 1: none
+  const { format } = new Intl.NumberFormat("en-NZ"), text = ([a, b]) => format(Number((20n * a + b) / (2n * b)) / 10);
   for (const f of foods) for (const unit of ["serving", ...(f.grams ? ["g"] : []), ...(unitSize(f, "tbsp") ? ["tbsp", "tsp"] : [])]) for (const amount of [0.33, 1, 2.5, 7.5, 37, 120]) {
     const sum = total([{ ...f, amount, unit }]), [g, per] = exact(f.grams || 1), size = unit === "serving" ? [1n, 1n] : times(unit === "g" ? [1n, 1n] : exact(unitSize(f, "tbsp")), [1n, unit === "tsp" ? 3n : 1n], [per, g]);
-    for (const k of nutrients) { const want = times(exact(f[k] || 0), exact(amount), size); if (show(sum[k]) !== text(want, 10n) || inWhole(sum[k]) !== text(want, 1n)) wrong.push(`${amount} ${unit} of ${f.name}, ${k}: ${show(sum[k])} instead of ${text(want, 10n)}`); }
+    for (const k of nutrients) { // the carbs are worked out here again, without the app's own sum
+      const [c, d] = exact(f.carbs || 0), [x, y] = exact(f.fibreIn ? f.fibre : 0), value = k === "carbs" ? [c * y - x * d, d * y] : exact(f[k] || 0), want = times(value, exact(amount), size);
+      if (show(sum[k]) !== text(want)) wrong.push(`${amount} ${unit} of ${f.name}, ${k}: ${show(sum[k])} instead of ${text(want)}`);
+    }
   }
   eq("every food, in every amount and unit, comes to what separate sums say", wrong.slice(0, 10), []);
 }
 
+// what you see adds up: foods to a meal, meals to a category, categories to the day. Random days, always the same ones
+{
+  const foods = vm.runInContext("[...MINE.foods, ...BASICS.map(basicFood)]", ctx), nutrients = vm.runInContext("NUTRIENTS", ctx), off = [];
+  let seed = 7, furthest = 0;
+  const any = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; }, add = (list) => Number(list.reduce((a, b) => a + b, 0).toFixed(6));
+  const tenth = vm.runInContext("(n) => round(n, 1)", ctx), written = (n) => Number(show(n).replace(/,/g, ""));
+  for (let day = 0; day < 600; day++) {
+    const seen = day < 25 ? written : tenth; // writing a number out is slow, so most days compare the number itself
+    const eaten = Array.from({ length: 30 }, () => { const f = foods[any(foods.length)]; return { ...f, slot: any(7), ...(f.grams ? { amount: (1 + any(3000)) / 10, unit: "g" } : { amount: [0.25, 0.33, 1, 1.5, 3][any(5)], unit: "serving" }) }; });
+    const all = total(eaten), slots = [...new Set(eaten.map((e) => e.slot))].map((s) => eaten.filter((e) => e.slot === s));
+    const sums = slots.map((s) => ({ all: total(s), each: s.map((e) => total([e])) }));
+    for (const k of nutrients) if (add(sums.map((s) => seen(s.all[k]))) !== seen(all[k]) || sums.some((s) => add(s.each.map((one) => seen(one[k]))) !== seen(s.all[k]))) off.push(`day ${day}, ${k}`);
+    furthest = Math.max(furthest, Math.abs(all.kcal - eaten.reduce((sum, e) => sum + exactly(e).kcal, 0)));
+  }
+  eq("every total on the screen is the sum of what's under it", off.slice(0, 5), []);
+  eq("and a day stays within 1 calorie of exact", furthest < 1, true);
+}
+
+// carbs never have the fibre in them, whatever kind of label they came from
+const spreadLabel = { kcal: 190, protein: 1, carbs: 17, fat: 16, fibre: 16 };
+eq("carbs without the fibre", [{ fibreIn: true }, { fibreIn: false }, {}, { fibreIn: true, fibre: null }, { fibreIn: true, fibre: 20 }, { fibreIn: true, carbs: null }].map((more) => carbsOf({ ...spreadLabel, ...more })), [1, 17, 17, 17, 17, null]);
+eq("counted like that in an amount, and a day from before says what it said", [{ fibreIn: true }, {}].map((more) => total([{ ...spreadLabel, grams: 37, ...more, amount: 74, unit: "g" }]).carbs), [2, 34]);
+eq("only asked when the fibre could be inside", [[17, 16], [2, 2], [1.4, 13.2], [5, 0], [5, null], [null, 3], [0, 0], [36, 5, 31], [14, 3, 12], [20, 5, 18]].map(([carbs, fibre, sugar]) => asksFibre({ carbs, fibre, sugar })), [true, true, false, false, false, false, false, true, true, false]);
+eq("an answer that can't be true changes nothing", carbsOf({ carbs: 20, fibre: 5, sugar: 18, fibreIn: true }), 20);
+eq("calories from macros count the fibre once", [{ fibreIn: true }, { fibreIn: false }, {}].map((more) => caloriesFromMacros({ ...spreadLabel, ...more })), [184, 248, 216]);
+const kindOf = (text) => { const f = parseFoods(text)[0]; return f && [f.carbs, f.fibre, f.fibreIn ?? null]; };
+eq("the label's own words say which kind it is", [
+  "Name: Spread\nCalories 190\nTotal Fat 16g\nTotal Carbohydrate 17g\nDietary Fiber 16g\nProtein 1g", "Calories 190\nFat 16g\nCarbs 17g\nFiber 16g\nNet carbs 1g", "Calories 190\nNet carbs 1g\nFiber 0.5g\nFat 16g",
+  "Energy 795 kJ\nProtein 1g\nCarbohydrate 17g\nDietary fibre 16g", "Calories: 190\nCarbohydrate: 17 g\nof which sugars: 1 g\nFibre: 16 g", "Calories 190\nCarbohydrate 17g\nFibre 16g\nProtein 1g", "Calories 76\nTotal Carbohydrate 1.4g\nFibre 13.2g",
+].map(kindOf), [[17, 16, true], [17, 16, true], [1, 0.5, false], [17, 16, false], [17, 16, false], [17, 16, null], [1.4, 13.2, null]]);
+eq("and a Japanese or a Mexican one", ["エネルギー 190kcal\nたんぱく質 1g\n脂質 16g\n炭水化物 17g\n食物繊維 16g\n食塩相当量 0.1g", "熱量：190kcal、蛋白質：1g、脂質：16g、糖質：1g、食物繊維：0.5g", "Contenido energético: 190 kcal\nProteínas: 1 g\nGrasas totales: 16 g\nHidratos de carbono disponibles: 17 g\nFibra dietética: 16 g"].map(kindOf), [[17, 16, true], [1, 0.5, false], [17, 16, false]]);
+eq("all of a Japanese label is read", (({ kcal, protein, fat, sodium }) => [kcal, protein, fat, Math.round(sodium)])(parseFoods("エネルギー190kcal\nたんぱく質1.5g\n脂質16g\n炭水化物17g\n食塩相当量0.5g")[0]), [190, 1.5, 16, 197]);
+eq("an AI can say it, or that it doesn't know", [true, false, null].map((fibre_in_carbs) => kindOf(JSON.stringify({ foods: [{ name: "Spread", kcal: 190, carbs: 17, fibre: 16, fibre_in_carbs }] }))[2]), [true, false, null]);
+eq("USDA counts it in the carbs, so it's already off the everyday foods, and nobody is asked", BASICS.filter((row) => { const f = basicFood(row), [carbs, , fibre] = row.slice(6); return Math.abs(carbsOf(f) - ((carbs - (fibre || 0)) * f.grams) / 100) > 1e-9 || (fibre > 0 && f.fibreIn !== false); }).map((row) => row[1]), []);
+const offCarbs = (plain, all, fiber = 10, sugars = 5) => { const f = offFood({ product_name: "Oats", serving_size: "50 g", serving_quantity: 50, nutriments: { "energy-kcal_100g": 360, proteins_100g: 12, fat_100g: 7, fiber_100g: fiber, sugars_100g: sugars, ...(plain == null ? {} : { carbohydrates_100g: plain }), ...(all == null ? {} : { "carbohydrates-total_100g": all }) } }); return [f.carbs, f.fibre, f.fibreIn ?? null, carbsOf(f)]; };
+eq("Open Food Facts: the total with fibre answers it, or fills in for the plain number", [[60], [60, 60], [60, 70], [60, 71.5], [null, 60], [60, 90], [60, 375], [null, 375], [60, 60, 0]].map((c) => offCarbs(...c)),
+  [[30, 5, null, 30], [30, 5, true, 25], [30, 5, false, 30], [30, 5, false, 30], [30, 5, true, 25], [30, 5, null, 30], [30, 5, null, 30], [null, 5, null, null], [30, 0, null, 30]]);
+eq("Open Food Facts doesn't say, even in kJ", offFood({ product_name: "Oats", nutriments: { "energy-kj_100g": 1500, carbohydrates_100g: 60, fiber_100g: 10, proteins_100g: 12, fat_100g: 7 } }).fibreIn ?? null, null);
+
 // exact: the amount never changes what a food is worth, however it was saved or counted
 const cooked = (grams) => parseFoods(JSON.stringify({ name: "Kumara", serving: `${grams} g`, grams, kcal: 0.81 * grams, protein: 0.013 * grams, carbs: 0.203 * grams, fat: 0.002 * grams }))[0];
 const close = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
-eq("50 g is the same from any serving size", [1, 50, 75, 100, 275, 300, 350].filter((g) => { const t = total([{ ...cooked(g), amount: 50, unit: "g" }]); return !(close(t.kcal, 40.5) && close(t.protein, 0.65) && close(t.carbs, 10.15) && close(t.fat, 0.1)); }), []);
-eq("grams and servings agree", close(total([{ ...cooked(300), amount: 50, unit: "g" }]).kcal, total([{ ...cooked(300), amount: 50 / 300, unit: "serving" }]).kcal), true);
-eq("every starter food is exact for 1 to 500 g", BASICS.filter((row) => [1, 7, 50, 333, 500].some((g) => !close(total([{ ...basicFood(row), amount: g, unit: "g" }]).kcal, (row[4] * g) / 100))).map((row) => row[1]), []);
+eq("50 g is the same from any serving size", [1, 50, 75, 100, 275, 300, 350].filter((g) => { const t = exactly({ ...cooked(g), amount: 50, unit: "g" }); return !(close(t.kcal, 40.5) && close(t.protein, 0.65) && close(t.carbs, 10.15) && close(t.fat, 0.1)); }), []);
+eq("grams and servings agree", close(exactly({ ...cooked(300), amount: 50, unit: "g" }).kcal, exactly({ ...cooked(300), amount: 50 / 300, unit: "serving" }).kcal), true);
+eq("every starter food is exact for 1 to 500 g", BASICS.filter((row) => [1, 7, 50, 333, 500].some((g) => !close(exactly({ ...basicFood(row), amount: g, unit: "g" }).kcal, (row[4] * g) / 100))).map((row) => row[1]), []);
 const plate = [1, 33, 50, 120, 286].flatMap((g) => [300, 75].map((s) => ({ ...cooked(s), amount: g, unit: "g" })));
-eq("foods add up to the meal", close(plate.reduce((sum, e) => sum + total([e]).kcal, 0), total(plate).kcal) && close(total(plate).kcal, 0.81 * 980), true);
+eq("foods add up to the meal", close(plate.reduce((sum, e) => sum + total([e]).kcal, 0), total(plate).kcal) && close(plate.reduce((sum, e) => sum + exactly(e).kcal, 0), 0.81 * 980), true);
 eq("a serving that is only a weight is weighed", vm.runInContext('[["300 g",300],["300 grams",300],["160 ml",160],["1,000 g",1000],["100 g",100],["1 bowl (300 g)",300],["2 biscuits",33],["30 g",33],["1 g scoop",1]].map(([serving, grams]) => isWeighed({serving, grams}))', ctx), [true, true, true, true, true, false, false, false, false]);
 
 // my-data.js: every line is checked, so a slip never reaches the phone. The message says which food and what to fix
@@ -111,6 +153,7 @@ function wrongWith(f) {
   for (const [k, v] of Object.entries(f)) {
     if (number.includes(k)) { if (typeof v !== "number" || !Number.isFinite(v) || v < 0) bad.push(`${k} must be a number, 0 or more, without quotes`); }
     else if (text.includes(k)) { if (typeof v !== "string") bad.push(`${k} must be text in quotes`); }
+    else if (k === "fibreIn") { if (typeof v !== "boolean") bad.push("fibreIn must be true or false, without quotes"); else if (v && !asksFibre(f)) bad.push("fibreIn can't be true: there's no fibre, or the carbs are too few to have it inside"); }
     else if (k !== "liquid" || v !== true) bad.push(`${k} isn't something a food has`);
   }
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id || "")) bad.push("id must be small letters, numbers and dashes");
@@ -124,9 +167,10 @@ function wrongWith(f) {
     const unit = /^\d+(?:\.\d+)? (g|ml|servings?)$/.exec(f.opens)?.[1], size = f.liquid || /\bml\b/i.test(f.serving) ? "ml" : "g";
     if (!unit) bad.push("opens must look like \"40 g\", \"112 ml\" or \"1.5 servings\""); else if (!/^s/.test(unit) && (!f.grams || unit !== size)) bad.push(f.grams ? `opens must be in ${size} or servings` : "opens can only be in servings until grams is filled in");
   }
+  if (asksFibre(f) && f.fibreIn == null) bad.push("say whether the fibre is inside the carbs: fibreIn true or false");
   if (f.sugar > f.carbs) bad.push("more sugar than carbs"); if (f.satfat > f.fat) bad.push("more saturated fat than fat");
   if (f.liquid !== true && !/\bml\b/i.test(f.serving) && (f.protein || 0) + (f.carbs || 0) + (f.fat || 0) > f.grams * 1.02) bad.push("the macros weigh more than the serving");
-  if (!f.odd && [f.protein, f.carbs, f.fat].every((v) => v != null)) { // fibre may or may not be counted in the carbs, hence a lowest and a highest
+  if (!f.odd && [f.protein, f.carbs, f.fat].every((v) => v != null)) { // labels round, and some count no calories for fibre, hence a lowest and a highest
     const most = 4 * f.protein + 4 * f.carbs + 9 * f.fat + 2 * (f.fibre || 0), least = 4 * f.protein + 4 * Math.max(0, f.carbs - (f.fibre || 0)) + 9 * f.fat;
     if (f.kcal > most * 1.15 + 8 || f.kcal < least * 0.85 - 8) bad.push(`kcal is ${f.kcal}, but the macros come to about ${Math.round(most)}: check the label`);
   }
@@ -153,7 +197,7 @@ eq("past the start it stays at home, and another finger changes nothing", follow
 eq("a swipe the browser takes over goes home", [follow("left", [["move", -120, 0, 0], ["cancel", 0, 0, 5]]), follow("left", [["move", -120, 0, 0], ["down", 0, 0, 5], ["up", 0, 0, 9]])], [[-120, [0, 0]], [-120, [0, 0]]]);
 const box = (form, start) => (k) => new RegExp(`\\b(text|number|codeBox)\\("${k}"|id="${start}-${k.toLowerCase()}"|name="${k}"`).test(form), kinds = vm.runInContext("FIELDS", ctx), copied = vm.runInContext("VALUES", ctx);
 const SCREENS = {
-  foods: { by: ["id", "used", "at", "over", "gone"], can: (k) => box(code("openForm"), "f")(k === "liquid" ? "measure" : k) }, // gone: Delete
+  foods: { by: ["id", "used", "at", "over", "gone"], can: (k) => (k === "fibreIn" ? code("openForm").includes('kjHtml("f-in"') : box(code("openForm"), "f")(k === "liquid" ? "measure" : k)) }, // gone: Delete
   tried: { by: ["id", "food", "at", "over", "gone"], can: box(code("openTried"), "y") },
   targets: { by: ["over"], can: (k) => app.includes(`["${k}", "`) },
   slots: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") }, // gone: the cross
@@ -185,7 +229,7 @@ eq("the rest of my-data.js", slips, []);
 eq("no id twice in my-data.js", MY_FOODS.map((f) => f.id).filter((id, i, all) => all.indexOf(id) !== i), []);
 eq("no food twice in my-data.js", MY_FOODS.filter((f, i) => MY_FOODS.some((o, j) => j < i && sameFood(o, f))).map((f) => f.id), []);
 const shake = { id: "shake", name: "Shake, Vanilla", serving: "1 scoop (30 g)", grams: 30, kcal: 110, protein: 25, carbs: 2, fat: 0.5 };
-eq("the check finds slips", [{}, { kcal: 1100 }, { kcal: "110" }, { grams: 32 }, { fats: 1 }, { protein: 52 }, { serving: "1 tbsp" }, { id: "My Shake" }, { opens: "40 g" }, { opens: 40 }, { opens: "40" }, { opens: "40 ml" }, { opens: "2 servings", grams: undefined, serving: "1 scoop" }].map((slip) => wrongWith(JSON.parse(JSON.stringify({ ...shake, ...slip }))).length > 0), [false, true, true, true, true, true, true, true, false, true, true, true, false]);
+eq("the check finds slips", [{}, { kcal: 1100 }, { kcal: "110" }, { grams: 32 }, { fats: 1 }, { protein: 52 }, { serving: "1 tbsp" }, { id: "My Shake" }, { opens: "40 g" }, { opens: 40 }, { opens: "40" }, { opens: "40 ml" }, { opens: "2 servings", grams: undefined, serving: "1 scoop" }, { fibre: 1 }, { fibre: 1, fibreIn: true }, { fibre: 1, fibreIn: "yes" }, { fibre: 3 }, { fibreIn: true }].map((slip) => wrongWith(JSON.parse(JSON.stringify({ ...shake, ...slip }))).length > 0), [false, true, true, true, true, true, true, true, false, true, true, true, false, true, false, true, false, true]);
 
 // your own foods on the phone: the latest change wins, wherever it was made
 const project = { ...shake, id: "my-shake" }, later = { ...project, kcal: 120 }, shown = (saved, mine) => withMine("foods", saved, { mine: [mine] }).map((f) => [f.kcal, f.used ?? null]);
@@ -194,6 +238,8 @@ eq("a new number in the project reaches a food you've eaten", shown([{ ...projec
 eq("a change made in the app stays", shown([{ ...project, kcal: 99, used: 5, over: stamp("foods", project) }], project), [[99, 5]]);
 eq("until the project changes again", shown([{ ...project, kcal: 99, used: 5, over: stamp("foods", project) }], later), [[120, 5]]);
 eq("deleted stays deleted", shown([{ ...project, gone: true }], later), []);
+// phones keep the stamps they made, so a food without a new detail must give the same one as before that detail existed
+eq("what was changed in the app survives a new detail", [stamp("foods", project), stamp("foods", { ...project, fibreIn: false }) === stamp("foods", project)], ['["Shake, Vanilla",null,"1 scoop (30 g)",30,null,null,110,25,2,0.5,null,null,null,null,null,null,null,null,null]', false]);
 // a barcode scanned in the app outlives a correction of the line, unless the line has its own
 const CODE = "9400550619126", codes = (saved, mine) => withMine("foods", saved, { mine: [mine] }).map((f) => [f.kcal, f.barcode ?? null]);
 eq("a scanned barcode stays when the line changes, for a food that was only linked and for one that was edited", [codes([{ ...project, barcode: CODE }], later), codes([{ ...project, kcal: 99, barcode: CODE, over: stamp("foods", project) }], later)], [[[120, CODE]], [[120, CODE]]]);
@@ -239,15 +285,16 @@ eq("categories left out of the file are only hidden", ownNames({}, [{ id: "break
 eq("and the ones made in the app stay", ownNames({ list: [{ id: "x1", name: "Supper" }, { id: "x2", name: "early" }] }, [], [{ id: "breakfast", name: "Early" }]).map((s) => [s.id, !!s.gone]), [["breakfast", false], ["x1", false], ["x2", true]]);
 
 // share codes: exact, tell when they're damaged, and trust nothing
-const whole = { name: "Kūmara 🍠, steamed", brand: "Acme", shop: "Corner & Co", serving: "1 bowl (300 g)", grams: 300, liquid: true, spoon: 14.5, kcal: 202.54321, protein: 0.013, carbs: 60.9, fat: 0, fibre: 6, sugar: 15.05, satfat: 0.1, sodium: 77, barcode: "9400550619126", start: 1 / 3, startIn: "g" };
+const whole = { name: "Kūmara 🍠, steamed", brand: "Acme", shop: "Corner & Co", serving: "1 bowl (300 g)", grams: 300, liquid: true, spoon: 14.5, kcal: 202.54321, protein: 0.013, carbs: 60.9, fat: 0, fibre: 6, sugar: 15.05, satfat: 0.1, sodium: 77, barcode: "9400550619126", start: 1 / 3, startIn: "g", fibreIn: true };
 const one = makeCode([{ food: whole, amount: 1, unit: "serving" }]);
 eq("a food comes back exactly as it was", readCode(one), { meal: "", items: [{ food: whole, amount: 1, unit: "serving" }] });
+eq("fibre that isn't in the carbs comes back too", readCode(makeCode([{ food: { ...whole, fibreIn: false }, amount: 1, unit: "serving" }])).items[0].food.fibreIn, false);
 eq("every field that can be shared is in that check", SHARED.filter((k) => !(k in whole)), []);
 eq("a code survives a message around it", [`Try this: ${one}. Yum`, `https://x.github.io/log/#${one}`, `(${one})`, `"${one}",`].map((t) => readCode(t)?.items?.[0].food.kcal), [202.54321, 202.54321, 202.54321, 202.54321]);
 eq("damaged, newer or no code at all", [one.slice(0, -1), one.slice(0, 30), one.replace("FL1-R", "FL1-S"), "FL2-abcdefghijklmnop1234", "FL1", "just text", ""].map((t) => readCode(t)?.error ?? null), ["damaged", "damaged", "damaged", "newer", null, null, null]);
 eq("a meal keeps its amounts", (({ meal, items }) => [meal, items.map((i) => [i.food.name, i.amount, i.unit])])(readCode(makeCode([{ food: whole, amount: 50, unit: "g" }, { food: { name: "Egg", serving: "1 egg", kcal: 74 }, amount: 2, unit: "serving" }], "Brunch"))), ["Brunch", [[whole.name, 50, "g"], ["Egg", 2, "serving"]]]);
 eq("a hostile code is cleaned", (({ food, amount, unit }) => [food, amount, unit])(readCode(makeCode([{ food: { ...whole, name: "x".repeat(500), kcal: 5, protein: -3, fat: "1e999", sodium: "<img>", barcode: "a1<2", startIn: "zz", liquid: "x", serving: "" }, amount: -5, unit: "evil" }], "M")).items[0]),
-  [{ name: "x".repeat(120), brand: "Acme", shop: "Corner & Co", grams: 300, spoon: 14.5, kcal: 5, carbs: 60.9, fibre: 6, sugar: 15.05, satfat: 0.1, barcode: "12", start: 1 / 3, serving: "1 serving" }, 1, "serving"]);
+  [{ name: "x".repeat(120), brand: "Acme", shop: "Corner & Co", grams: 300, spoon: 14.5, kcal: 5, carbs: 60.9, fibre: 6, sugar: 15.05, satfat: 0.1, barcode: "12", start: 1 / 3, serving: "1 serving", fibreIn: true }, 1, "serving"]);
 eq("codes people already have keep working", readCode("FL1-RgpPYXRzCQkJNDAgZwk0MAkJCTE1MC41CTUh495")?.items[0].food, { name: "Oats", serving: "40 g", grams: 40, kcal: 150.5, protein: 5 });
 
 // saved meals follow their foods

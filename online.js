@@ -45,13 +45,19 @@ function offFood(p) {
   // "31.0g" and "1 portion (31 g)" say no more than the size does; "2 biscuits (33 g)" is worth keeping
   const extra = words.replace(/[\d.,\s]+(g|gm|grams?|ml|cl|l)\b\.?|\b(portion|serving|serve)s?\b/gi, "");
   const serving = size === given && /\p{L}/u.test(extra) ? words : `${size} ${unit}`;
-  return tidyFood({
+  // Some products also have the total with the fibre in it, or only that one. Next to the plain number it tells which kind that is: the same, or less by the fibre.
+  // Anything else is a typing slip, and then the form asks
+  const plain = value("carbohydrates"), all = value("carbohydrates-total"), withFibre = all >= 0 && all <= 105 ? all : null, fibre = value("fiber");
+  const more = withFibre == null || !(fibre > 0) ? null : plain == null ? 0 : (withFibre - plain) / fibre, fibreIn = more == null ? null : Math.abs(more) < 0.25 ? true : Math.abs(more - 1) < 0.4 ? false : null;
+  const food = tidyFood({
     name: p.product_name_en || p.product_name || p.generic_name, brand: String(p.brands || "").split(",")[0].trim(),
     serving, grams: size, liquid,
-    per_100: { ...energy, protein: value("proteins"), carbs: value("carbohydrates"), fat: value("fat"),
+    per_100: { ...energy, protein: value("proteins"), carbs: plain ?? withFibre, fat: value("fat"),
       fibre: value("fiber"), sugar: value("sugars"), satfat: value("saturated-fat"), sodium_g: value("sodium") },
     barcode: p.code, source: `https://world.openfoodfacts.org/product/${p.code}`,
   });
+  if (food) { delete food.fibreIn; if (fibreIn != null && asksFibre(food)) food.fibreIn = fibreIn; } // its kJ says nothing: it works that out itself
+  return food;
 }
 
 /* ---------- Barcodes ---------- */

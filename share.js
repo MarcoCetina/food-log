@@ -6,7 +6,7 @@
    FL1- is the version. Codes people have already sent must keep working: only ever ADD fields, at the end of SHARED.
    Inside: lines of text with tabs between the values, written in letters that survive every chat app, then 4 letters that tell
    whether it was copied whole. */
-const SHARED = ["name", "brand", "shop", "serving", "grams", "liquid", "spoon", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium", "barcode", "start", "startIn"];
+const SHARED = ["name", "brand", "shop", "serving", "grams", "liquid", "spoon", "kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium", "barcode", "start", "startIn", "fibreIn"];
 const SHARED_TEXT = ["name", "brand", "shop", "serving", "barcode", "startIn"];
 const CODE = /FL1-([A-Za-z0-9.-]+)([0-9a-z]{4})(?![A-Za-z0-9])/;
 
@@ -16,7 +16,7 @@ const unpack = (body) => new TextDecoder("utf-8", { fatal: true }).decode(Uint8A
 
 // items: [{food, amount, unit}]. With a meal's name it's a meal, and the amounts go along
 function makeCode(items, meal = "") {
-  const cell = (v) => (v == null ? "" : v === true ? "1" : String(v).replace(/\s+/g, " ").trim());
+  const cell = (v) => (v == null ? "" : v === true ? "1" : v === false ? "0" : String(v).replace(/\s+/g, " ").trim());
   const line = (cells) => cells.map(cell).join("\t").replace(/\t+$/, "");
   const body = pack([line(meal ? ["M", meal] : ["F"]), ...items.map(({ food, amount, unit }) => line([...(meal ? [amount, unit] : []), ...SHARED.map((k) => food[k])]))].join("\n"));
   return `FL1-${body}${proof(body)}`;
@@ -36,7 +36,7 @@ function readCode(text) {
     SHARED.forEach((k, i) => {
       if (row[i] == null || row[i] === "") return;
       if (SHARED_TEXT.includes(k)) food[k] = clean(row[i], k === "name" ? 120 : 80);
-      else if (k === "liquid") food.liquid = row[i] === "1";
+      else if (k === "liquid" || k === "fibreIn") food[k] = row[i] === "1";
       else { const n = Number(row[i]); if (Number.isFinite(n) && n >= 0) food[k] = n; }
     });
     if (food.barcode) food.barcode = food.barcode.replace(/\D/g, "");

@@ -62,7 +62,8 @@ def browsers():
     """Chrome, and a way to start Safari's engine: open it only when it's needed."""
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME") or shutil.which("google-chrome"),
-                                    args=["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
+                                    args=["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+                                    ignore_default_args=["--hide-scrollbars"])  # a computer's scroll bar takes up room, which can push things out of line
         yield browser, p.webkit.launch
         browser.close()
 

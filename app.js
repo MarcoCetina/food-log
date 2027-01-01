@@ -30,6 +30,7 @@ const HERE = /Android|iPhone/i.test(navigator.userAgent) ? "phone" : "device"; /
 const IN_SAFARI = ON_PHONE && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
 
 const MACROS = [["protein", "Protein"], ["carbs", "Carbs"], ["fat", "Fat"]];
+const WITH_FIBRE_TOO = [...MACROS, ["fibre", "Fibre"]]; // fibre isn't a macro, but it can stand beside them at the top of the Diary, and has its own list of foods
 const TARGETS = [["kcal", "Calories"], ["protein", "Protein, g"], ["carbs", "Carbs, g"], ["fat", "Fat, g"], ["fibre", "Fibre, g"], ["sodium", "Sodium, mg"], ["water", "Water, ml"], ["pour", "One tap of water, ml"]];
 
 // Always 1, unless you typed your own number in the food's details.
@@ -44,7 +45,7 @@ const slotNow = (h = new Date().getHours()) => {
 };
 
 /* ---------- What the AI is asked for: the same answer whether the connected AI reads it or you paste it in ---------- */
-const SHAPE = '{"foods":[{"name":"Wholemeal toast","brand":"Bakery name or null","serving":"1 slice","grams":40,"liquid":false,"tablespoon":null,"kcal":95,"protein":3.4,"carbs":17.1,"fat":0.9,"fibre":2.4,"sugar":1.1,"satfat":0.2,"sodium":180,"barcode":null,"estimated":false}]}';
+const SHAPE = '{"foods":[{"name":"Wholemeal toast","brand":"Bakery name or null","serving":"1 slice","grams":40,"liquid":false,"tablespoon":null,"kcal":95,"protein":3.4,"carbs":17.1,"fat":0.9,"fibre":2.4,"fibre_in_carbs":null,"sugar":1.1,"satfat":0.2,"sodium":180,"barcode":null,"estimated":false}]}';
 const RULES = `Rules:
 - Every value is for ONE serving. Use the label's per-serving column. If it only has per 100 g or 100 ml, use "100 g" or "100 ml" as the serving.
 - serving is the label's own words, such as "2 biscuits". grams is what that serving weighs (or its ml), or null.
@@ -52,6 +53,7 @@ const RULES = `Rules:
 - tablespoon is the grams in one level tablespoon, for anything you would spoon: spreads, sauces, powders, seeds, yoghurt. Use a typical weight if it isn't shown, and null for other foods.
 - Write teaspoon and tablespoon in full, never tsp or tbsp.
 - If only kJ is shown, divide by 4.184 to get kcal. sodium is in mg; 1 g of salt is 394 mg of sodium.
+- Write carbs and fibre exactly as the label prints them. fibre_in_carbs is true when the label counts the fibre in its carbohydrate figure, as in America, Canada and Japan (炭水化物). It is false when it doesn't, as in New Zealand, Australia, the UK, Europe and Mexico, or for 糖質 and net carbs. A label that shows kJ is nearly always one of those. It is null if you can't tell.
 - Use null for anything that isn't shown. Never guess a number on a label.
 - If there is no label, only food on a plate, estimate the portion you can see and set estimated to true.
 - A screenshot from another food app can hold several foods. List each one, with the amount shown as its serving.
@@ -120,13 +122,17 @@ const spoonText = (f, unit, n) => `${showAmount(n)} ${unit === "tsp" ? "teaspoon
 const amountText = (e) => (/^t/.test(e.unit) ? spoonText(e, e.unit, e.amount) : e.unit === "g" ? `${showAmount(e.amount)} ${weightUnit(e)}` : isWeighed(e) ? `${showAmount(e.amount * e.grams)} ${weightUnit(e)}` : servingTimes(e, e.amount));
 // The small line under a food you ate, or that's in a meal: "Acme · 5 g". Two brands of the same thing can have different measures
 const brandAnd = (e, amount = amountText(e)) => (e.brand ? `${esc(e.brand)} · <span class="much">${esc(amount)}</span>` : esc(amount)); // after a long brand the amount goes to the next line in one piece
-const macroText = (t) => MACROS.filter(([k]) => t[k] != null).map(([k, name]) => `${name} ${whole(t[k])} g`).join(", "); // said in full to someone who listens to the screen
+const macroText = (t) => MACROS.filter(([k]) => t[k] != null).map(([k, name]) => `${name} ${show(t[k])} g`).join(", "); // said in full to someone who listens to the screen
 // "P 21g C 10g F 53g" with bold letters, small under the calories of a food or a meal, and under a category. Nothing for water or a capsule, where all are 0,
 // and an unknown one is left out. The top of the diary has the full words
-const macroShort = (t) => (MACROS.some(([k]) => t[k] >= 0.5) ? `<small class="pcf" role="img" aria-label="${macroText(t)}">${MACROS.filter(([k]) => t[k] != null).map(([k, name]) => `<i>${name[0]}</i> ${whole(t[k])}g`).join(" ")}</small>` : "");
+const macroShort = (t) => (MACROS.some(([k]) => round(t[k] || 0, 1) > 0) ? `<small class="pcf" role="img" aria-label="${macroText(t)}">${MACROS.filter(([k]) => t[k] != null).map(([k, name]) => `<i>${name[0]}</i> ${show(t[k])}g`).join(" ")}</small>` : "");
 // What an entry comes to, where an unknown value stays unknown instead of 0
-const sumOf = (e) => { const t = total([e]); for (const [k] of MACROS) if (e[k] == null) t[k] = null; return t; };
-const macroCells = (t) => MACROS.map(([k, name]) => `<div><dt>${name}</dt><dd>${show(t[k])} g</dd></div>`).join("");
+const sumOf = (e) => { const t = total([e]); for (const [k] of WITH_FIBRE_TOO) if (e[k] == null) t[k] = null; return t; };
+// The macros of a food or a meal, with the fibre when it's beside them in the Diary too. Fibre that none of the labels say is a dash, and not 0
+const macroCells = (items) => {
+  const t = total(items), unknown = (k) => k === "fibre" && items.every((e) => e.fibre == null);
+  return (fibreOnTop() ? WITH_FIBRE_TOO : MACROS).map(([k, name]) => `<div><dt>${name}</dt><dd>${unknown(k) ? "–" : `${show(t[k])} g`}</dd></div>`).join("");
+};
 
 const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -155,6 +161,7 @@ const S = {
   sortMacro: "most",      // the same for the foods behind the day's protein, carbs or fat: "most", "used" or "name"
   macro: "protein",       // which of the three that screen shows
   kind: "food",           // "meal" or "food": which list the search screen shows
+  fibre: null,            // true or false: fibre beside the macros at the top of the Diary. Until you choose, it's there when it has a target: see fibreOnTop()
   swipe: "left",          // which way to swipe a food in the diary or in a meal to remove it: "left", "right", "both" or "off"
   folder: "",             // the folder open in the meals list. Saved, so logging a food opens where you left off
   order: [],              // the ids of folders and meals in the order you dragged them to: see inOrder()
@@ -176,7 +183,8 @@ const STARTERS = [WATER, ...BASICS.map(basicFood)];
 const OLD_SERVINGS = ["100 g", "1 cup", "2 tablespoons", "1 tablespoon (15 ml)"];
 function refresh(f) {
   const now = STARTERS.find((s) => s.id === f.id), per = (x, k) => ((x[k] || 0) / x.grams) * 100;
-  const same = now && f.grams && f.name === now.name && [...OLD_SERVINGS, now.serving].includes(f.serving) && ["kcal", "protein", "carbs", "fat"].every((k) => Math.abs(per(f, k) - per(now, k)) <= 1 + per(now, k) * 0.12);
+  const like = (x) => ["kcal", "protein", "carbs", "fat"].every((k) => Math.abs(per(f, k) - per(x, k)) <= 1 + per(x, k) * 0.12);
+  const same = now && f.grams && f.name === now.name && [...OLD_SERVINGS, now.serving].includes(f.serving) && (like(now) || like({ ...now, carbs: now.carbs + (now.fibre || 0) })); // an older copy still has the fibre in its carbs
   if (!same) return { ...f, serving: spellSpoons(f.serving) };
   return { ...f, ...pick(now, VALUES), start: f.serving === now.serving ? f.start : null };
 }
@@ -255,7 +263,7 @@ function openFolder(id) {
   S.folder = folderById(id) ? id : "";
   saveView();
 }
-const saveView = () => S.store.putOne("view", { folder: S.folder, swipe: S.swipe }).catch(() => {}); // only a convenience, so a failure isn't worth a message
+const saveView = () => S.store.putOne("view", { folder: S.folder, swipe: S.swipe, ...(S.fibre == null ? {} : { fibre: S.fibre }) }).catch(() => {}); // only a convenience, so a failure isn't worth a message
 
 /* ---------- Saving ---------- */
 
@@ -364,12 +372,13 @@ function draw() {
   if (S.tab === "settings") {
     for (const [k] of TARGETS) if (document.activeElement !== $("g-" + k)) $("g-" + k).value = S.targets[k] ?? "";
     $("g-swipe").value = S.swipe;
+    document.querySelector(`[name="g-top"][value="${fibreOnTop() ? 4 : 3}"]`).checked = true;
     suggest();
     paint($("slots-box"), `<p>${esc(liveSlots().map((s) => s.name).join(", "))}.</p><div class="acts"><button class="sec" data-do="editSlots" id="s-slots">Add or rename</button></div>`);
     paint($("data-box"), dataHtml());
     paint($("ai-box"), aiHtml());
   }
-  if (!$("sh-s").hidden) paint($("sh-s"), `${esc(dayName())} · ${want.kcal ? leftText() : `${whole(eatenNow())} calories`}`);
+  if (!$("sh-s").hidden) paint($("sh-s"), `${esc(dayName())} · ${want.kcal ? leftText() : `${show(eatenNow())} calories`}`);
   if ($("add-found")) paint($("add-found"), listHtml($("add-q").value, true));
   if ($("k-found")) paint($("k-found"), macroHtml());
   if ($("is-found")) paint($("is-found"), matchHtml($("is-q").value));
@@ -379,16 +388,17 @@ function draw() {
 }
 
 /* Suggests a calorie target from the macros typed in Settings. It never changes your calories by itself.
-   4 kcal per g of protein and carbs and 9 per g of fat are the general factors food labels use. NZ and Australian
-   labels use 17, 17 and 37 kJ, which lands within about 1%. Finer factors depend on which foods you eat. */
+   4 kcal per g of protein and carbs, 9 per g of fat and 2 per g of fibre are the general factors food labels use. NZ and Australian
+   labels use 17, 17, 37 and 8 kJ, which lands within about 1%. Finer factors depend on which foods you eat. */
 function suggestion() {
   const typed = MACROS.map(([k, name]) => ({ k, name, g: num($("g-" + k).value) })).filter((m) => m.g != null);
-  return { typed, kcal: round(caloriesFromMacros(Object.fromEntries(typed.map((m) => [m.k, m.g])))) };
+  const fibre = num($("g-fibre").value) || 0; // your carbs target is without it, like the carbs you see
+  return { typed, fibre, kcal: round(caloriesFromMacros({ ...Object.fromEntries(typed.map((m) => [m.k, m.g])), fibre, fibreIn: false })) };
 }
 function suggest() {
-  const { typed, kcal } = suggestion(), now = num($("g-kcal").value);
-  const names = typed.map((m) => m.name.toLowerCase()).join(" and ");
-  const text = !kcal ? "" : typed.length < 3 ? `Just ${names}: ${show(kcal)} calories so far.` : now === kcal ? `Your macros match: ${show(kcal)} calories.` : `Your macros add up to ${show(kcal)} calories.`;
+  const { typed, fibre, kcal } = suggestion(), now = num($("g-kcal").value);
+  const names = [...typed.map((m) => m.name.toLowerCase()), ...(fibre ? ["fibre"] : [])].join(", ").replace(/, (\w+)$/, " and $1"), all = names.charAt(0).toUpperCase() + names.slice(1); // the names of the boxes above it
+  const text = !typed.length || !kcal ? "" : typed.length < 3 ? `Just ${names}: ${show(kcal)} calories so far` : now === kcal ? `${all} match: ${show(kcal)} calories` : `${all} add up to ${show(kcal)} calories`;
   paint($("g-sum"), text && `<span>${esc(text)}</span>${now === kcal ? "" : `<button class="sec" data-do="useSum" id="g-use">Use ${show(kcal)}</button>`}`);
 }
 const putTargets = (values) => save(() => S.store.putOne("targets", { ...pick(values, TARGETS.map(([k]) => k)), ...overMine("targets") }));
@@ -397,6 +407,7 @@ function saveTargets() {
   return putTargets(Object.fromEntries(keys.map((k) => [k, num($("g-" + k).value) || null])));
 }
 
+const fibreOnTop = () => S.fibre ?? !!S.targets.fibre;
 const bar = (part) => `<span class="bar"><i style="width:${Math.min(100, Math.max(0, part * 100)).toFixed(1)}%"></i></span>`;
 const POUR = 200; // ml of water that one tap adds or takes away. Settings can change it, and so can the box between the buttons, for now
 // A page's title, with the button that makes something for its list beside it: far from + Log, because it isn't about what you ate
@@ -409,8 +420,8 @@ function dayLabel(date) {
 }
 const daily = (opts) => { const f = new Intl.DateTimeFormat("en-NZ", opts); return (date) => f.format(toDate(date)).replace(",", ""); }; // "Tue 22 Dec", without the comma
 const eatenNow = () => total(S.day?.entries || []).kcal;
-// Worked out from the whole number that's shown, so what's eaten and what's left always make up the target
-function leftText(unit = " calories") { const left = S.targets.kcal - round(eatenNow()); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
+// Worked out from the number that's shown, so what's eaten and what's left always make up the target
+function leftText(unit = " calories") { const left = round(S.targets.kcal - eatenNow(), 1); return `${show(Math.abs(left))}${unit} ${left < 0 ? "over" : "left"}`; }
 function topHtml() {
   if (S.tab === "settings") return "<h1>Settings</h1>";
   if (S.tab === "tried") return titled("Tried", "Would you buy it again?", "newTried", "Add note");
@@ -425,11 +436,11 @@ function topHtml() {
 }
 // What's in the purple below the date: everything there that belongs to the day
 function dayTop() {
-  const want = S.targets, sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []);
-  return `<div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? whole(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? whole(eaten) : "–"}</b><span>calories</span></button>
+  const want = S.targets, four = fibreOnTop(), sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []);
+  return `<div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? show(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? show(eaten) : "–"}</b><span>calories</span></button>
       ${want.kcal ? `<p>${leftText("")}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
     ${want.kcal ? bar(eaten / want.kcal) : ""}</div>
-    <dl class="macros">${MACROS.map(([k, name]) => { const over = want[k] ? round(sum[k] || 0) - want[k] : 0; return `<div><dt><button data-do="macro" data-kind="${k}" id="d-${k}" aria-label="${name}, ${whole(sum[k])} g. See which foods it came from">${name}</button></dt><dd>${whole(sum[k])} <small>${want[k] ? `/ ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
+    <dl class="macros${four ? " four" : ""}">${(four ? WITH_FIBRE_TOO : MACROS).map(([k, name]) => { const over = want[k] && k !== "fibre" ? round(sum[k] - want[k], 1) : 0; /* more fibre than the target is fine */ return `<div><dt><button data-do="macro" data-kind="${k}" id="d-${k}" aria-label="${name}, ${show(sum[k])} g. See which foods it came from">${name}</button></dt><dd>${show(sum[k])} <small>${want[k] ? `${four ? "of" : "/"} ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
     <div class="water"><button data-do="water" id="w-set">${ICON.drop}<span><b>${show(water)}</b> <small>${want.water ? `/ ${show(want.water)} ml water` : "ml water"}</small>${want.water ? bar(water / want.water) : ""}</span></button>
       <div class="pour"><button data-do="pour" data-by="-1" id="w-less" aria-label="Take away this much water">${ICON.minus}</button><label><input id="w-by" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="${want.pour || POUR}" value="${esc(S.pour)}" aria-label="How much water one tap adds, in ml">ml</label><button data-do="pour" data-by="1" id="w-more" aria-label="Add this much water">${ICON.plus}</button></div></div>`;
 }
@@ -438,7 +449,7 @@ function dayTop() {
 const onDay = daily({ day: "numeric", month: "short" }), onWeekday = daily({ weekday: "short" });
 function miniHtml() {
   const name = dayName(), near = /^(Today|Yesterday|Tomorrow)$/.test(name);
-  return `<span class="wrap"><span>${near ? name : `<span class="wd">${onWeekday(S.date)} </span>${onDay(S.date)}`} <b>${S.day ? whole(eatenNow()) : "–"}</b> <small class="cal">cal</small></span>${macroShort(total(S.day?.entries || []))}</span>`;
+  return `<span class="wrap"><span>${near ? name : `<span class="wd">${onWeekday(S.date)} </span>${onDay(S.date)}`} <b>${S.day ? show(eatenNow()) : "–"}</b> <small class="cal">cal</small></span>${macroShort(total(S.day?.entries || []))}</span>`;
 }
 // Each part of it comes when the big one it stands for has gone under it
 function small() {
@@ -479,12 +490,12 @@ const MORE = [["fibre", "Fibre", "g"], ["sodium", "Sodium", "mg"], ["sugar", "Su
 function moreHtml(week) {
   const { entries } = S.day, sum = total(entries), want = S.targets;
   const lines = MORE.map(([k, name, unit]) => {
-    const over = k === "sodium" && want[k] ? round(sum[k]) - want[k] : 0; // more fibre than the target isn't something to point out
-    return `<div><dt>${name}</dt><dd>${entries.some((e) => e[k] != null) ? `${whole(sum[k])} ${unit}` : "–"}${want[k] ? ` <small>of ${show(want[k])} ${unit}</small>` : ""}${over > 0 ? `<small>${show(over)} ${unit} over</small>` : ""}</dd></div>`;
+    const over = k === "sodium" && want[k] ? round(sum[k] - want[k], 1) : 0; // more fibre than the target isn't something to point out
+    return `<div><dt>${name}</dt><dd>${entries.some((e) => e[k] != null) ? `${show(sum[k])} ${unit}` : "–"}${want[k] ? ` <small>of ${show(want[k])} ${unit}</small>` : ""}${over > 0 ? `<small>${show(over)} ${unit} over</small>` : ""}</dd></div>`;
   }).join("");
   return `<dl class="extra">${lines}</dl><p><small>Only from foods whose label says it, so the real number can be higher.</small></p>${week ? weekHtml(week) : ""}`;
 }
-/* What opens when you tap Protein, Carbs or Fat: the foods it came from, never the meals. A food you had twice is one line, with both amounts.
+/* What opens when you tap Protein, Carbs, Fat or Fibre: the foods it came from, never the meals. A food you had twice is one line, with both amounts.
    One with none of it is left out, and one whose label doesn't say comes last, with a dash */
 const macroSorts = [["most", "Most first"], ["used", "Last used"], ["name", "A to Z"]];
 function foodsWith(kind, entries) {
@@ -499,20 +510,22 @@ function foodsWith(kind, entries) {
   return [...foods.values()].filter((f) => f.much == null || round(f.much, 1) > 0);
 }
 function macroHtml() {
-  const kind = S.macro, entries = S.day?.entries || [], sum = total(entries)[kind], want = S.targets[kind], name = MACROS.find(([k]) => k === kind)[1].toLowerCase();
+  const kind = S.macro, entries = S.day?.entries || [], sum = total(entries)[kind], want = S.targets[kind], name = WITH_FIBRE_TOO.find(([k]) => k === kind)[1].toLowerCase(), { fibre } = total(entries);
+  // for someone with an American or a Japanese label in mind. Not on a day where some carbs may still have the fibre in them: it would be counted twice
+  const all = kind === "carbs" && fibre > 0 && !entries.some(noFibreYet) ? `<p class="hint all-carbs">+ ${show(fibre)} g of fibre = ${show(round(sum + fibre, 1))} g in total</p>` : "";
   const most = (a, b) => (b.much ?? -1) - (a.much ?? -1) || byName(a, b), sorts = { most, name: byName, used: (a, b) => b.last.localeCompare(a.last) };
   const list = foodsWith(kind, entries).sort((a, b) => (a.much == null) - (b.much == null) || sorts[S.sortMacro](a, b)), part = (f) => (100 * f.much) / sum;
-  return `<div class="stay"><div class="seg" style="--n:3" role="radiogroup" aria-label="Show">${MACROS.map(([k, word]) => `<label><input type="radio" name="macro" value="${k}"${k === kind ? " checked" : ""}>${word}</label>`).join("")}</div>
-      <h3 class="lab cols">${list.length ? sortHtml("k", S.sortMacro, macroSorts) : "<span></span>"}<span>${whole(sum)} g${want ? ` <small>of ${show(want)} g</small>` : ""}</span></h3></div>
-    ${list.length ? `<ul>${list.map((f) => `<li class="row"><span>${esc(f.name)}<small>${brandAnd(f, f.had.map(amountText).join(" + "))}</small></span><b>${f.much == null ? "–" : `${show(f.much)} g`}<small>${f.much == null ? "" : part(f) < 1 ? "under 1%" : `${whole(part(f))}%`}</small></b></li>`).join("")}</ul>` : `<p class="note">${entries.length ? `Nothing you logged has ${name}.` : "Nothing logged on this day yet."}</p>`}`;
+  return `<div class="stay"><div class="seg" style="--n:4" role="radiogroup" aria-label="Show">${WITH_FIBRE_TOO.map(([k, word]) => `<label><input type="radio" name="macro" value="${k}"${k === kind ? " checked" : ""}>${word}</label>`).join("")}</div>
+      <h3 class="lab cols">${list.length ? sortHtml("k", S.sortMacro, macroSorts) : "<span></span>"}<span>${show(sum)} g${want ? ` <small>of ${show(want)} g</small>` : ""}</span></h3>${all}</div>
+    ${list.length ? `<ul>${list.map((f) => `<li class="row"><span>${esc(f.name)}<small>${brandAnd(f, f.had.map(amountText).join(" + "))}</small></span><b>${f.much == null ? "–" : `${show(f.much)} g`}<small>${f.much == null ? "" : part(f) < 1 ? "under 1%" : `${round(part(f))}%`}</small></b></li>`).join("")}</ul>` : `<p class="note">${entries.length ? `Nothing you logged has ${name}.` : "Nothing logged on this day yet."}</p>`}`;
 }
-// Only days you logged count for the average, and today doesn't yet: half a day would pull it down
+// Only days you logged count for the average, and today doesn't yet: half a day would pull it down. Over the bars there's no room for a decimal: seven of them touch on a closed Fold
 function weekHtml(week) {
   const days = week.map(({ date, entries }) => ({ date, sum: total(entries) })), eaten = days.filter((d) => d.sum.kcal > 0), counted = eaten.filter((d) => d.date < S.today), n = counted.length;
   const chart = ([k, name, unit]) => {
     const top = Math.max(S.targets[k] || 0, ...days.map((d) => d.sum[k]), 1);
-    return `<div class="cols"><b>${name}</b>${n ? `<span><b>${whole(counted.reduce((all, d) => all + d.sum[k], 0) / n)}${unit}</b> <small>a day${S.targets[k] ? `, target ${show(S.targets[k])}${unit}` : ""}</small></span>` : ""}</div>
-      <ol class="week">${days.map((d) => `<li>${d.sum.kcal > 0 ? `<span>${whole(d.sum[k])}</span><i style="height:${Math.round((64 * d.sum[k]) / top)}px"></i>` : "<span>–</span>"}<small>${toDate(d.date).toLocaleDateString("en-NZ", { weekday: "short" })}</small></li>`).join("")}</ol>`;
+    return `<div class="cols"><b>${name}</b>${n ? `<span><b>${show(counted.reduce((all, d) => all + d.sum[k], 0) / n)}${unit}</b> <small>a day${S.targets[k] ? `, target ${show(S.targets[k])}${unit}` : ""}</small></span>` : ""}</div>
+      <ol class="week">${days.map((d) => `<li>${d.sum.kcal > 0 ? `<span>${show(round(d.sum[k]))}</span><i style="height:${Math.round((64 * d.sum[k]) / top)}px"></i>` : "<span>–</span>"}<small>${toDate(d.date).toLocaleDateString("en-NZ", { weekday: "short" })}</small></li>`).join("")}</ol>`;
   };
   return `<h3 class="lab">${S.date === S.today ? "Last 7 days" : `7 days, up to ${toDate(S.date).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}`}</h3>
     ${[["kcal", "Calories", ""], ["protein", "Protein", " g"]].map(chart).join("")}
@@ -560,7 +573,7 @@ function diaryHtml() {
   // a removed category is still shown on the days that used it
   return (first ? helloHtml() : "") + all + S.slots.filter((s) => !s.gone || S.day.entries.some((e) => e.slot === s.id)).map(({ id, name, gone }) => {
     const list = S.day.entries.filter((e) => slotOf(e) === id), groups = Map.groupBy ? Map.groupBy(list, (e) => e.group || e.id) : grouped(list);
-    return `<section class="meal cat" data-cat="${esc(id)}"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name)}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${whole(total(list).kcal)}</b>` : ""}</h2>${list.length ? macroShort(total(list)) : ""}
+    return `<section class="meal cat" data-cat="${esc(id)}"><h2>${gone ? `<span>${esc(name)}</span>` : `<button class="put" id="add-${esc(id)}" data-do="add" data-slot="${esc(id)}" aria-label="Log to ${esc(name)}">${esc(name)}<span>${ICON.plus}</span></button>`}${list.length ? `<b>${show(total(list).kcal)}</b>` : ""}</h2>${list.length ? macroShort(total(list)) : ""}
       <ul>${[...groups].map(([key, items]) => (items[0].group ? group(key, items, groups.size === 1) : row(items[0], groups.size === 1))).join("")}</ul></section>`;
   }).join("") + nudgeHtml();
 }
@@ -588,7 +601,7 @@ function listHtml(typed, adding) {
   const q = typed.trim(), pre = adding ? "a" : "l", foodsOnly = adding && flow?.from === "meal"; // a meal only takes foods. The list behind it stays as it was
   const sorts = !adding && !q && S.kind === "meal", picked = adding ? foodsOnly && flow.picked : sorts && S.picked; // sorts: your meals in the Foods tab, to put in order. picked: choosing several, to add or to remove
   const row = (f, i, list) => {
-    const about = f.items ? [pathName(f.folder), plural(f.items.length, "food")] : [f.brand, f.shop, servingText(f), cameFrom(f)], sum = f.items ? total(f.items) : f;
+    const about = f.items ? [pathName(f.folder), plural(f.items.length, "food")] : [f.brand, f.shop, servingText(f), cameFrom(f)], sum = f.items ? total(f.items) : sumOf({ ...f, amount: 1, unit: "serving" });
     return `<li${adding && !picked ? ' class="food"' : ""}>${sorts && !picked && list.length > 1 ? gripHtml(`l-grip-${esc(f.id)}`, esc(f.name), `data-saved="${esc(f.id)}"`) : ""}<button class="row" id="${pre}-${esc(f.id)}" ${picked ? `data-do="${adding ? "pickFood" : "pickSaved"}" aria-pressed="${picked.has(f.id)}"` : `data-do="${f.items ? "meal" : "food"}"`} data-id="${esc(f.id)}"><span>${esc(f.name)}<small>${esc(about.filter(Boolean).join(" · "))}</small>${!f.items && triedOf(S.tried, f)?.again === "no" ? `<small class="no">${AGAIN[0][1]}</small>` : ""}</span><b>${show(sum.kcal)}${macroShort(sum)}</b></button>
       ${adding && !picked ? `<button class="plus" id="q-${esc(f.id)}" data-do="quick" data-id="${esc(f.id)}" aria-label="${foodsOnly ? "Add" : "Log"} ${esc(f.name)}">${foodsOnly ? "Add" : "Log"}</button>` : ""}</li>`;
   };
@@ -623,7 +636,8 @@ function mealsHtml(pre, rows) {
 }
 
 const settingsHtml = () => `<div class="set">
-  <section class="meal"><h2>Daily targets</h2><p>Leave a box empty for no target.</p><div class="goals">${TARGETS.map(([k, label]) => `${k === "fibre" ? '<div class="sum" id="g-sum" role="status"></div>' : ""}<label class="f">${label}<input id="g-${k}" inputmode="decimal" autocomplete="off"${k === "pour" ? ` placeholder="${POUR}"` : ""}></label>`).join("")}</div></section>
+  <section class="meal"><h2>Daily targets</h2><p>Leave a box empty for no target.</p><div class="goals">${TARGETS.map(([k, label]) => `${k === "water" ? '<div class="sum" id="g-sum" role="status"></div>' : ""}<label class="f">${label}<input id="g-${k}" inputmode="decimal" autocomplete="off"${k === "pour" ? ` placeholder="${POUR}"` : ""}></label>`).join("")}</div></section>
+  <section class="meal"><h2>Top of the Diary</h2><div class="seg" role="radiogroup" aria-label="Top of the Diary">${[[3, "3 macros"], [4, "Macros and fibre"]].map(([n, words]) => `<label><input type="radio" name="g-top" value="${n}">${words}</label>`).join("")}</div></section>
   <section class="meal"><h2>Eating categories</h2><div id="slots-box"></div></section>
   <section class="meal"><h2>Swipe to remove</h2><label class="f" style="padding:0">Swipe a food in your diary or in a meal<select id="g-swipe"><option value="left">Right to left</option><option value="right">Left to right</option><option value="both">Both ways</option><option value="off">Off</option></select></label></section>
   <section class="meal"><h2>Your data</h2><div id="data-box"></div></section>
@@ -801,9 +815,9 @@ function setAmount(n) { $("amt").value = round(n, 2); flow.exact = { shown: $("a
 const amountNow = () => (flow.exact?.shown === $("amt").value ? flow.exact.n : num($("amt").value)) || 0;
 const unitNow = () => document.querySelector("[name=unit]:checked")?.value || "serving";
 function live() {
-  const t = total(flow.meal ? timesMeal(flow.meal, amountNow()) : [{ ...flow.food, amount: amountNow(), unit: unitNow() }]);
-  $("n-kcal").textContent = show(t.kcal);
-  $("n-rest").innerHTML = macroCells(t);
+  const items = flow.meal ? timesMeal(flow.meal, amountNow()) : [{ ...flow.food, amount: amountNow(), unit: unitNow() }];
+  $("n-kcal").textContent = show(total(items).kcal);
+  $("n-rest").innerHTML = macroCells(items);
   // what it comes to, so nobody has to work it out: "2 tablespoons (32 g)", "0.25 scoop (7.5 g)". Not when the number and the word under it already say so
   const unit = unitNow(), n = amountNow(), spoons = /^t/.test(unit), more = unit === "serving" && n !== 1 && (flow.food.grams || servingName(flow.food).startsWith("×"));
   $("n-size").hidden = !n || !(spoons || more);
@@ -818,6 +832,8 @@ function openForm(food, { title = "Create food", id, photo, back = null, onSave,
   const text = (key, label, value, more = "") => `<label class="f">${label}<input id="f-${key}" value="${esc(value)}" autocomplete="off" ${more}></label>`;
   const number = (key, label, value) => text(key, label, value, 'inputmode="decimal"');
   const site = siteOf(food.source), opens = startOf(food);
+  // once it's known that the carbs are right as they are, there's nothing to ask: it only waits under More details, to be changed
+  const asked = `<div id="f-inside" hidden>${kjHtml("f-in", food.fibreIn)}<div class="sum" id="f-counts" role="status"></div></div>`;
   sheet(title, `${photo ? `<img class="thumb" src="${photo}" alt="The photo you chose">` : ""}
     ${note ? `<p class="flag">${esc(note)}</p>` : ""}${triedFlag({ ...food, id })}${food.estimated ? `<p class="flag">These numbers are estimates. Check them before you save.</p>` : ""}
     ${site ? `<p class="flag">Found on <a href="${esc(food.source)}" target="_blank" rel="noopener">${esc(site.replace(/^world\./, ""))}</a>. Check it against the label. <button class="txt" data-do="editSource" id="f-relink">Change link</button></p>` : ""}
@@ -828,19 +844,37 @@ function openForm(food, { title = "Create food", id, photo, back = null, onSave,
     <div class="two">${number("start", "Opens at", opens.amount)}<label class="f">In<select id="f-startin"><option value="${opens.unit}"></option></select></label></div>
     <div class="two">${number("kcal", "Calories", food.kcal)}<label class="f">In<select id="f-unit"><option value="kcal">calories</option><option>kJ</option></select></label></div>
     ${food.suggested != null && food.kcal == null ? `<div class="sum" id="f-estimate">From macros <button class="sec" data-do="useCalories">Use ${show(food.suggested)} calories</button></div>` : ""}
-    <div class="three">${number("protein", "Protein, g", food.protein)}${number("carbs", "Carbs, g", food.carbs)}${number("fat", "Fat, g", food.fat)}</div>
+    <div class="two">${number("protein", "Protein, g", food.protein)}${number("fat", "Fat, g", food.fat)}${number("carbs", "Carbs, g", food.carbs)}${number("fibre", "Fibre, g", food.fibre)}</div>
+    ${food.fibreIn === false ? "" : asked}
     <h3 class="lab">Teaspoons and tablespoons</h3>
     <div class="two">${number("tea", '1 teaspoon, <span class="u">g</span>', food.spoon && round(food.spoon / 3, 1))}${number("spoon", '1 tablespoon, <span class="u">g</span>', food.spoon)}</div>
     <div class="sum" id="f-size" role="status"></div>
     <button class="sec" data-do="askSpoon" id="f-ask">Check with ${S.ai?.name || "AI"}</button>
-    <details><summary>More details</summary><div class="two">${number("fibre", "Fibre, g", food.fibre)}${number("sugar", "Sugar, g", food.sugar)}${number("satfat", "Saturated fat, g", food.satfat)}${number("sodium", "Sodium, mg", food.sodium)}</div>
+    <details><summary>More details</summary><div class="two">${number("sugar", "Sugar, g", food.sugar)}${number("satfat", "Saturated fat, g", food.satfat)}${number("sodium", "Sodium, mg", food.sodium)}</div>${food.fibreIn === false ? asked : ""}
       ${codeBox("barcode", "f", "Barcode", food.barcode)}${text("source", "Web link, where the numbers are from", food.source, 'inputmode="url" placeholder="https://"')}</details>
     ${id || food.basic ? `<p style="padding-top:12px"><button class="txt" data-do="shareFood" id="f-share">Share this food</button></p>${flow.from === "foods" ? `<p><button class="txt" data-do="noteFood" id="f-note">${triedOf(S.tried, { ...food, id: id || food.id }) ? "Change your note" : "Add a note"}</button></p>` : ""}` : ""}
     <p class="err" id="f-err" role="alert" hidden></p>`,
   `${id ? `<button class="txt bad" data-do="askDeleteFood" id="f-delete">Delete</button>` : ""}<button class="pri" data-do="saveForm">${onSave ? "Done" : "Save"}</button>`, back);
   $("f-start").dataset.auto = food.start ? "" : "1";
+  fibreBox();
   startBox();
   spoonBoxes();
+}
+
+/* Whether the label counts the fibre in its carbs, asked as something anyone can see: see carbsOf() in foods.js. Only when there's fibre and the app can't tell by itself.
+   It can be skipped: then the carbs count as typed, which can be too high but never too low. The boxes keep what the label prints; only what's counted changes */
+const kjHtml = (name, fibreIn) => `<h3 class="lab">Can you see “kJ” on the label?</h3>
+  <div class="seg" role="radiogroup" aria-label="Can you see kJ on the label?">${[["yes", "Yes", false], ["no", "No", true]].map(([value, words, is]) => `<label><input type="radio" name="${name}" value="${value}"${fibreIn === is ? " checked" : ""}>${words}</label>`).join("")}</div>`;
+const fibreInNow = (name) => ({ yes: false, no: true })[document.querySelector(`[name="${name}"]:checked`)?.value] ?? null;
+// What the form says so far. Whoever types the energy in kJ has seen it on the label
+function fibreTyped() {
+  const number = (key) => num($("f-" + key).value), food = { carbs: number("carbs"), fibre: number("fibre"), sugar: number("sugar") }, said = fibreInNow("f-in"), inKj = $("f-unit").value === "kJ";
+  return { ...food, asks: asksFibre(food) && (said != null || !inKj), fibreIn: asksFibre(food) ? said ?? (inKj ? false : null) : null };
+}
+function fibreBox() {
+  const food = fibreTyped();
+  $("f-inside").hidden = !food.asks;
+  paint($("f-counts"), food.fibreIn ? `<span>The app counts ${show(carbsOf(food))} g of carbs<small>The other ${show(food.fibre)} g is fibre. Your body uses very little of it as fuel.</small></span>` : "");
 }
 
 /* "Opens at": the amount already filled in when you log this food, in grams, ml or servings. The choices come from what the form
@@ -916,7 +950,7 @@ function readForm() {
     source: link && !/^https?:\/\//i.test(link) ? "https://" + link : link, barcode: text("barcode").replace(/\D/g, ""), name: text("name"), brand: text("brand"), shop: text("shop"), serving: spellSpoons(serving),
     grams: number("grams") || gramsIn(serving), liquid: $("f-measure").value === "ml" || null, spoon: ($("f-spoon").dataset.auto ? null : number("spoon")) || null,
     kcal: energy == null ? null : $("f-unit").value === "kJ" ? energy / KJ_PER_KCAL : energy,
-    ...Object.fromEntries(NUTRIENTS.slice(1).map((k) => [k, number(k)])),
+    ...Object.fromEntries(NUTRIENTS.slice(1).map((k) => [k, number(k)])), fibreIn: fibreTyped().fibreIn,
     start: start > 0 && start !== 1 ? start : null, startIn: inGrams && !isWeighed(size) ? "g" : null,
   };
 }
@@ -945,7 +979,7 @@ function openMeal(picked = null) {
   const { draft } = flow, { seen } = draft, last = draft.items.at(-1), sum = total(draft.items), origin = flow.origin === "diary" ? () => { flow = { from: "diary", slot: flow.slot, chosen: flow.chosen }; openList(); } : null;
   sheet(mealTitle(draft), `<label class="f" style="padding:0">Meal name<input id="m-name" value="${esc(draft.name)}" autocomplete="off" placeholder="Quick lunch"></label>
     <label class="f">Folder<select id="m-folder"><option value="">No folder</option>${folderOptions(draft.folder)}<option value="+">Create folder…</option></select></label>
-    ${draft.items.length ? `<p class="live" style="padding-top:20px"><b>${show(sum.kcal)}</b>calories</p><dl class="mini" style="padding:0">${macroCells(sum)}</dl>` : ""}
+    ${draft.items.length ? `<p class="live" style="padding-top:20px"><b>${show(sum.kcal)}</b>calories</p><dl class="mini" style="padding:0">${macroCells(draft.items)}</dl>` : ""}
     <h3 class="lab">Foods</h3>${draft.items.length ? "" : `<p style="padding-bottom:12px">Add everything that goes into this meal.</p>`}
     <ul class="inmeal">${draft.items.map((e, i) => `<li>${draft.items.length > 1 && !picked ? gripHtml(`m-grip-${i}`, esc(e.name), `data-i="${i}"`) : ""}<button class="row" ${picked ? `data-do="pickItem" aria-pressed="${picked.has(e)}"` : 'data-do="item"'} data-i="${i}"><span>${esc(e.name)}<small>${brandAnd(e)}</small></span><b>${show(total([e]).kcal)}</b></button></li>`).join("")}</ul>
     <div class="acts"><button class="sec" data-do="addItem">${ICON.plus}Add a food</button>${!draft.items.length && S.day?.entries.length ? `<button class="sec" data-do="fromDiary" id="m-diary">Choose from your diary</button>` : ""}${draft.items.length ? `<button class="txt" data-do="shareMeal" id="m-share">Share this meal</button>` : ""}</div>
@@ -1288,9 +1322,12 @@ function openReview(r) {
     `<li class="tick"><input type="checkbox" id="r-${i}" data-i="${i}"${on ? " checked" : ""}><label for="r-${i}">${esc(food.name || "No name yet")}<small>${esc(amount ? amountText({ ...food, amount, unit }) : servingText(food))} · ${show(amount ? total([{ ...food, amount, unit }]).kcal : food.kcal)} calories</small></label><button class="txt" data-do="fix" data-i="${i}">Edit</button></li>`).join("")}</ul>
     ${flow.from === "meal" ? "" : `<label class="chk"><input type="checkbox" id="together"${r.together ? " checked" : ""}>Also save them together as a meal</label>
     <label class="f" id="r-wrap"${r.together ? "" : " hidden"}>Meal name<input id="r-name" value="${esc(r.name)}" autocomplete="off" placeholder="Wednesday lunch"></label>`}
+    ${r.found.some(({ food }) => noFibreYet(food)) ? kjHtml("r-in", r.fibreIn) : ""}
     <p class="err" id="r-err" role="alert" hidden></p>`, `<button class="pri" data-do="keepAll" id="r-go"></button>`, r.back);
   countReview();
 }
+// Several foods come from one place, so one answer is for all those that don't say it themselves
+const noFibreYet = (food) => asksFibre(food) && food.fibreIn == null;
 const countReview = () => { const n = flow.review.found.filter((f) => f.on).length; $("r-go").textContent = `Save ${plural(n, "food")}`; $("r-go").disabled = !n; };
 
 let pasteLength = 0;
@@ -1749,6 +1786,7 @@ const act = {
     if (chosen.some((f) => !f.name)) return fail("r-err", "One food has no name. Tap Edit to add it.");
     if (chosen.some((f) => f.kcal == null)) return fail("r-err", "Tap Edit to check the missing calories before saving.");
     if (r.together && !name) return fail("r-err", "Give the meal a name.");
+    if (r.fibreIn != null) for (const f of chosen) if (noFibreYet(f)) f.fibreIn = r.fibreIn;
     if (flow.code && ticked.some(({ food, amount }) => !amount && wouldReplace(food))) return fail("r-err", ALREADY_SAVED);
     for (const { food, amount } of ticked) { // a food in a shared meal that you already have stays yours, with your numbers
       const f = (amount && S.foods.find((x) => sameFood(x, food))) || await keepFood(food); if (!f) return; saved.push(f);
@@ -2096,7 +2134,8 @@ document.addEventListener("input", ({ target: t }) => {
   if (t.id === "lib-q") S.picked = null;
   if (/^(add|lib|tr|is)-q$/.test(t.id)) { limit = 60; draw(); }
   if (t.id === "amt") live();
-  if ($("f-estimate") && /^f-(kcal|protein|carbs|fat)$/.test(t.id)) {
+  if (/^f-(carbs|fibre|sugar|unit)$/.test(t.id) || t.name === "f-in") fibreBox();
+  if ($("f-estimate") && (/^f-(kcal|protein|carbs|fat|fibre)$/.test(t.id) || t.name === "f-in")) {
     const food = readForm();
     $("f-estimate").hidden = food.kcal != null || MACROS.filter(([k]) => food[k] != null).length < 2;
     $("f-estimate").querySelector("button").textContent = `Use ${show(caloriesFromMacros(food))} calories`;
@@ -2110,6 +2149,7 @@ document.addEventListener("input", ({ target: t }) => {
   if (t.id.startsWith("g-")) suggest();
   if (t.id === "m-name") { flow.draft.name = t.value; $("sh-t").textContent = mealTitle(flow.draft); }
   if (t.id === "r-name") flow.review.name = t.value;
+  if (t.name === "r-in") flow.review.fibreIn = fibreInNow("r-in");
   if (t.id === "paste") { // a jump in length is a paste, so read it straight away; typing waits for the button
     const jump = t.value.length - pasteLength;
     pasteLength = t.value.length;
@@ -2129,6 +2169,7 @@ document.addEventListener("input", ({ target: t }) => {
 });
 document.addEventListener("change", ({ target: t }) => {
   if (t.id === "g-swipe") { S.swipe = t.value; saveView(); return; }
+  if (t.name === "g-top") { S.fibre = t.value === "4"; saveView(); return; }
   if (t.id === "to") flow.slot = t.value;
   if (t.id === "a-slot" && $("a-go").dataset.follows) $("a-go").textContent = `Log to ${slotName(t.value)}`;
   if (t.name === "add-kind" || t.name === "lib-kind") { S.picked = null; S.kind = t.value; limit = 60; draw(); }
@@ -2524,7 +2565,7 @@ async function begin(before) {
   S.store.watchOne("tried", (tried) => { S.tried = withMine("tried", tried.list || []); draw(); }, lost);
   S.store.watchOne("targets", (targets) => { S.targets = ownTargets(targets); draw(); }, lost);
   // only the first confirmed answer counts, so another device can't move you to a different folder
-  S.store.watchOne("view", (view, sure) => { S.swipe = view.swipe || "left"; if (!placed) { S.folder = view.folder || ""; placed = sure; draw(); } }, lost);
+  S.store.watchOne("view", (view, sure) => { S.swipe = view.swipe || "left"; if (S.fibre !== (view.fibre ?? null)) { S.fibre = view.fibre ?? null; draw(); } if (!placed) { S.folder = view.folder || ""; placed = sure; draw(); } }, lost);
   showDay(S.date);
   if (before?.draft) { flow = { from: "meal", slot: slotNow(), draft: before.draft }; openMeal(); }
   else if (before?.form && (before.form.name || before.form.kcal)) { flow = { from: "foods" }; openForm(before.form); }

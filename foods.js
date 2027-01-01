@@ -5,7 +5,15 @@
 // Every food stores these for ONE serving: kcal, then grams, then sodium in milligrams.
 const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "fibre", "sugar", "satfat", "sodium"];
 const KJ_PER_KCAL = 4.184;
-const caloriesFromMacros = ({ protein, carbs, fat }) => 4 * (protein || 0) + 4 * (carbs || 0) + 9 * (fat || 0);
+/* Countries don't agree on what "carbs" are. A label from America, Canada or Japan counts the fibre in them; one from New Zealand, Australia, the UK,
+   Europe or Mexico doesn't. Those last ones show kJ and the first ones don't, so that's what the form asks: anyone can see it. Checked on 22 real labels from
+   6 countries. A food keeps the carbs exactly as its label prints them, and fibreIn says which kind they are: true when the fibre is inside them, false when
+   it isn't, missing when nobody knows. What's counted, everywhere, is the carbs without the fibre. The calories don't tell which kind it is: they're too rounded */
+const carbsOf = (f) => (f.fibreIn && asksFibre(f) ? f.carbs - f.fibre : f.carbs);
+// Only worth asking when the fibre could be inside the carbs: not with more fibre than carbs, or when what's left is less than the sugar. Labels round, hence the 1
+const asksFibre = (f) => f.fibre > 0 && f.carbs >= f.fibre && !(f.sugar > f.carbs - f.fibre + 1);
+// Fibre gives about 2 calories a gram. Left out while nobody knows whether the carbs already have it
+const caloriesFromMacros = (f) => 4 * (f.protein || 0) + 4 * (carbsOf(f) || 0) + 9 * (f.fat || 0) + (f.fibreIn == null && asksFibre(f) ? 0 : 2 * (f.fibre || 0));
 const SODIUM_MG_PER_SALT_G = 1000 / 2.54; // labels in Japan and Europe give salt instead of sodium
 
 // The words labels, apps and AIs use for each field. Compared after splitKey() has tidied them.
@@ -15,29 +23,32 @@ const WORDS = {
   serving: "serving|serving size|serving description|portion|portion size|per|amount|quantity|qty|size|measure",
   unitWord: "unit|units|serving unit|serving size unit",
   grams: "grams|gram|g|weight|serving weight|serving grams|weight in grams|serving size in grams",
-  kcal: "kcal|calories|calorie|cal|cals|energy|energy value|total calories|calories per serving",
+  kcal: "kcal|calories|calorie|cal|cals|energy|energy value|total calories|calories per serving|エネルギー|熱量|energia|contenido energetico|calorias",
   kj: "kj|kilojoules|kilojoule",
-  protein: "protein|proteins|total protein",
-  carbs: "carbs|carb|carbohydrate|carbohydrates|total carbohydrate|total carbohydrates|total carbs|carbohydrate total|carbohydrates total|net carbs|available carbohydrate|carbohydrate available",
-  fat: "fat|fats|total fat|total fats|fat total|lipid|lipids",
-  fibre: "fibre|fiber|dietary fibre|dietary fiber|total fibre|total fiber|total dietary fibre|total dietary fiber|fibre dietary",
-  sugar: "sugar|sugars|total sugar|total sugars|sugars total|of which sugars|carbohydrate of which sugars|carbohydrates of which sugars",
-  satfat: "satfat|sat fat|saturated fat|saturated fats|saturated|saturates|fat saturated|saturated fatty acids|of which saturates|of which saturated|fat of which saturates",
-  sodium: "sodium",
-  salt: "salt|salt equivalent",
+  protein: "protein|proteins|total protein|たんぱく質|タンパク質|蛋白質|proteina|proteinas",
+  carbs: "carbs|carb|carbohydrate|carbohydrates|total carbohydrate|total carbohydrates|total carbs|carbohydrate total|carbohydrates total|carbohydrate by difference|炭水化物|carbohidratos|hidratos de carbono|net carbs|net carb|net carbohydrate|net carbohydrates|available carbs|available carbohydrate|available carbohydrates|carbohydrate available|carbohydrates available|糖質|carbohidratos disponibles|hidratos de carbono disponibles",
+  fat: "fat|fats|total fat|total fats|fat total|lipid|lipids|脂質|grasa|grasas|grasas totales",
+  fibre: "fibre|fiber|dietary fibre|dietary fiber|total fibre|total fiber|total dietary fibre|total dietary fiber|fibre dietary|食物繊維|fibra|fibra dietetica",
+  fibreIn: "fibre in carbs|fiber in carbs",
+  sugar: "sugar|sugars|total sugar|total sugars|sugars total|of which sugars|carbohydrate of which sugars|carbohydrates of which sugars|糖類|azucares|azucares totales",
+  satfat: "satfat|sat fat|saturated fat|saturated fats|saturated|saturates|fat saturated|saturated fatty acids|of which saturates|of which saturated|fat of which saturates|飽和脂肪酸|grasa saturada|grasas saturadas",
+  sodium: "sodium|ナトリウム|sodio",
+  salt: "salt|salt equivalent|食塩相当量",
   barcode: "barcode|bar code|ean|upc|gtin",
   estimated: "estimated|estimate|is estimated|is estimate",
   source: "source|source url|url|link",
   liquid: "liquid|is liquid|drink",
   spoon: "spoon|tablespoon|tablespoon weight|tablespoon weighs",
 };
+// Carbs with the fibre in them, and without. Just "carbohydrate" says neither
+const WITH_FIBRE = /^(total carb|carbohydrate by difference$|炭水化物$)/, NO_FIBRE = /^(net carb|available carb)|available$|disponibles$|^糖質$/;
 const FIELD = new Map(Object.entries(WORDS).flatMap(([field, words]) => words.split("|").map((w) => [w, field])));
 
 // "Protein (g)" -> {key: "protein", unit: "g"}, "servingSize" -> {key: "serving size", unit: ""}
 function splitKey(raw) {
   const key = String(raw).replace(/kj/gi, "kj").replace(/kcal/gi, "kcal").replace(/mL/g, "ml")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+    .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/[^\p{L}\p{N}%]+/gu, " ").trim(); // labels can be Japanese or Spanish too
   const m = /^(.+) (kcal|kj|mg|g|ml)$/.exec(key);
   return m ? { key: m[1], unit: m[2] } : { key, unit: "" };
 }
@@ -121,7 +132,7 @@ function tidyFood(raw) {
   }
 
   const f = {};
-  let kj = null, salt = null, unitWord = "";
+  let kj = null, salt = null, net = null, separate = false, unitWord = "";
   const keep = (field, value) => { if (f[field] == null && value != null && value !== "") f[field] = value; };
   for (const [label, v] of pairs) {
     if (v == null || v === "") continue;
@@ -135,6 +146,7 @@ function tidyFood(raw) {
     else if (field === "source") keep("source", /^https?:\/\//.test(v) ? clean(v, 500) : null);
     else if (field === "estimated") keep("estimated", v === true || /^(true|yes)$/i.test(v) || null);
     else if (field === "liquid") keep("liquid", v === true || /^(true|yes)$/i.test(v) || null);
+    else if (field === "fibreIn") keep("fibreIn", /^(true|yes)$/i.test(v) ? true : /^(false|no)$/i.test(v) ? false : null);
     else if (field === "spoon") keep("spoon", num(v) || null);
     else if (field === "unitWord") unitWord = clean(v, 30);
     else if (field === "grams" || (field === "serving" && (unit === "g" || unit === "ml"))) { keep("grams", num(v)); ml ||= (written || unit) === "ml"; }
@@ -145,9 +157,19 @@ function tidyFood(raw) {
       keep("kcal", num(both ? both[1] : v));
     } else if (field === "sodium") keep("sodium", num(v) == null ? null : (written || unit) === "g" ? scaledBy(num(v), 1000) : num(v));
     else if (field === "salt") salt ??= num(v) == null ? null : num(v) / ((written || unit) === "mg" ? 1000 : 1);
-    else if (field) keep(field, num(v) == null ? null : num(v) / ((written || unit) === "mg" ? 1000 : 1));
+    else if (field) {
+      const n = num(v) == null ? null : num(v) / ((written || unit) === "mg" ? 1000 : 1);
+      if (field === "sugar" && /of which/.test(key)) separate = true; // how labels in Europe say it
+      if (field !== "carbs") keep(field, n);
+      else if (NO_FIBRE.test(key)) net ??= n;
+      else { keep("carbs", n); if (WITH_FIBRE.test(key)) keep("fibreIn", true); }
+    }
   }
 
+  // which kind of carbs these are, when the label's own words say it. kJ is on labels that keep fibre apart. Otherwise the form asks
+  if (net != null) { if (f.carbs == null) { f.carbs = net; f.fibreIn = false; } else f.fibreIn ??= net < f.carbs; }
+  if (separate || kj != null) f.fibreIn ??= false;
+  if (!asksFibre(f)) delete f.fibreIn;
   if (f.sodium == null && salt != null) f.sodium = salt * SODIUM_MG_PER_SALT_G;
   const macros = ["protein", "carbs", "fat"].filter((k) => f[k] != null).length;
   if (f.kcal == null && kj == null && macros < 2) return null;
@@ -169,6 +191,7 @@ function tidyFood(raw) {
     grams: f.grams > 0 ? f.grams : null,
   };
   for (const k of NUTRIENTS) food[k] = f[k] ?? null;
+  if (f.fibreIn != null) food.fibreIn = f.fibreIn;
   // Keep the suggestion out of the saved numbers until Use is tapped.
   if (food.kcal == null) food.suggested = caloriesFromMacros(f);
   if (f.barcode) food.barcode = f.barcode;
@@ -261,7 +284,7 @@ function readLines(text) {
     cur.push([label, value]);
   };
   // bullets, semicolons and commas split items; a comma between digits is part of a number
-  for (const part of text.replace(/\*\*/g, "").split(/\r?\n|[;•]|,(?!\d)/)) {
+  for (const part of text.replace(/\*\*/g, "").split(/\r?\n|[;•、]|,(?!\d)/)) {
     let s = part.replace(/^[\s#>*•\-–]+/, "").trim();
     const intro = /^([^:：]{2,60})[:：]\s*(?=[<~≈]?\d)/.exec(s); // "Ham sandwich: 320 kcal" names the food first
     if (intro && !fieldOf(intro[1])) {
@@ -275,9 +298,11 @@ function readLines(text) {
     }
     const pair = /^([^:：=]{1,45}?)\s*[:：=]\s*(.+)$/.exec(s);                      // Protein: 12 g
     const label = /^([a-z][a-z ()/-]*?)\s+([<~≈]?\s*\d.*)$/i.exec(s);               // Protein 12 g
+    const other = /^([\p{sc=Han}\p{sc=Hira}\p{sc=Kana}ー]+)\s*([<~≈]?\s*\d.*)$/u.exec(s);          // 炭水化物17g
     const value = /^[<~≈]?\s*([\d.,]+)\s*(kcal|calories|cal|kj|mg|g)?\s*(?:of\s+)?([a-z][a-z ]*)?$/i.exec(s); // 12 g protein
     if (pair && fieldOf(pair[1])) add(pair[1], pair[2]);
     else if (label && isNutrient(fieldOf(label[1]))) add(label[1], label[2]);
+    else if (other && isNutrient(fieldOf(other[1]))) add(other[1], other[2]);
     else if (value && value[3] && isNutrient(fieldOf(value[3]))) add(value[3], `${value[1]} ${value[2] || ""}`);
     else if (value && /cal|kj/i.test(value[2] || "")) add("energy", `${value[1]} ${/kj/i.test(value[2]) ? "kJ" : "kcal"}`);
     else if (!title && !cur.length && s.length <= 60 && /[a-z]/i.test(s) && !/[:.!?]$/.test(s)) title = s;
@@ -301,7 +326,7 @@ function parseFoods(text) {
 // Only these fields are kept, and empty ones are left out
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null && o[k] !== "").map((k) => [k, o[k]]));
 // What a diary entry or a meal copies from a food
-const VALUES = ["name", "brand", "serving", "grams", "liquid", "spoon", ...NUTRIENTS];
+const VALUES = ["name", "brand", "serving", "grams", "liquid", "spoon", ...NUTRIENTS, "fibreIn"];
 
 // Plain water, as a food: for a meal, or to log on its own. It isn't from USDA, so it's here and not in basics.js
 const WATER = { id: "water", name: "Water", brand: "", serving: "200 ml", grams: 200, liquid: true, kcal: 0, protein: 0, carbs: 0, fat: 0, basic: true };
@@ -337,9 +362,11 @@ function ownData({ foods = [], folders = [], meals = [], order = [], tried = [],
 }
 const MINE = ownData(typeof MY_DATA === "undefined" ? {} : MY_DATA);
 
-// Everything a line says, as one text. It changes when any detail does. A meal's own details are which foods and how much, not their numbers
+// Everything a line says, as one text. It changes when any detail does. A meal's own details are which foods and how much, not their numbers.
+// Phones keep these texts, so a detail that came later (LATER) is only in it when the line has it: otherwise everything changed in the app would be lost
 const DETAILS = { foods: [...VALUES, "shop", "barcode", "source", "start", "startIn"], folders: ["name", "parent"], meals: ["name", "folder", "items"], tried: ["name", "brand", "shop", "barcode", "food", "again", "why", "note"] };
-const stamp = (kind, o) => JSON.stringify(DETAILS[kind].map((k) => (k === "items" ? o.items.map((i) => [i.food, i.amount, i.unit]) : o[k] ?? null)));
+const LATER = ["fibreIn"];
+const stamp = (kind, o) => JSON.stringify(DETAILS[kind].filter((k) => !LATER.includes(k) || o[k] != null).map((k) => (k === "items" ? o.items.map((i) => [i.food, i.amount, i.unit]) : o[k] ?? null)));
 /* What to show: the saved records plus the owner's. A saved copy of one of the owner's only counts when it was changed or deleted
    in the app ("over" holds the stamp the line had then, "gone" marks a deleted one), so the latest change always wins.
    One thing stays when the line wins: a barcode the line doesn't have. It was scanned from the pack, and a corrected number says nothing about that */
@@ -399,16 +426,19 @@ const isWater = (e) => e.food === WATER.id || (fold(e.name).trim() === "water" &
 // How many ml of water are in what was logged. The day's water is this and what was tapped, added up each time: neither is ever copied into the other
 const waterIn = (entries) => entries.filter(isWater).reduce((ml, e) => ml + e.amount * (unitSize(e, e.unit) || 0), 0);
 
-// Exact: nothing is rounded here, or anywhere before it reaches the screen
+// What one food you had comes to, exactly
+const exactly = (e) => { const n = servings(e); return Object.fromEntries(NUTRIENTS.map((k) => [k, ((k === "carbs" ? carbsOf(e) : e[k]) || 0) * n])); };
+/* Several foods together. Each food is rounded once, to the one decimal the screen shows, and everything above it adds up those numbers. So what you see
+   always adds up: foods to a meal, meals to a category, categories to the day. Rounding every total by itself never does. A whole day stays within about 1 calorie of exact.
+   Only the sum is rounded: what's saved, and the amounts, keep everything */
 function total(entries) {
   const sum = Object.fromEntries(NUTRIENTS.map((k) => [k, 0]));
-  for (const e of entries) for (const k of NUTRIENTS) sum[k] += (e[k] || 0) * servings(e);
+  for (const e of entries) { const one = exactly(e); for (const k of NUTRIENTS) sum[k] = round(sum[k] + round(one[k], 1), 1); }
   return sum;
 }
 
-// The only rounding there is, for the eye: 1234.44 -> "1,234.4", 41 -> "41". One decimal everywhere, so foods visibly add up to their meal and day
+// How a number is written: 1234.44 -> "1,234.4", 41 -> "41". One decimal everywhere, the same as total()
 const show = (n) => (n == null ? "–" : (round(n, 1) + 0).toLocaleString("en-NZ", { maximumFractionDigits: 1 })); // + 0, or a tiny bit less than nothing says "-0"
-const whole = (n) => show(n == null ? n : round(n)); // for the totals of a day and of a category. A food or a meal keeps its decimal
 const showAmount = (n) => round(n, 2).toLocaleString("en-NZ", { maximumFractionDigits: 2 });
 
 // One serving in words: "1 scoop (30 g)"
@@ -465,7 +495,9 @@ function lookAlikes({ name, brand }, foods) {
 
 // A row of basics.js (values per 100 g) as a normal food (values per serving)
 function basicFood([id, name, serving, grams, ...per100]) {
-  const food = { id: "usda-" + id, name, brand: "", serving, grams, basic: true };
+  const carbs = NUTRIENTS.indexOf("carbs"), fibre = per100[NUTRIENTS.indexOf("fibre")];
+  if (fibre > 0) per100[carbs] = Math.max(0, round(per100[carbs] - fibre, 6)); // USDA counts the fibre in the carbs. There's no label to copy, so it comes off here
+  const food = { id: "usda-" + id, name, brand: "", serving, grams, ...(fibre > 0 ? { fibreIn: false } : {}), basic: true };
   NUTRIENTS.forEach((k, i) => { food[k] = per100[i] == null ? null : scaledBy(per100[i], grams, -2); });
   if (per100[NUTRIENTS.length]) food.spoon = per100[NUTRIENTS.length];
   return food;

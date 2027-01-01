@@ -25,21 +25,28 @@ with one or two plain sentences about what's different.
    The plus in "Lunch +" logs to Lunch. In a list the button is a word: a plus beside the calories looks as if it raises them.
    A plus never means open. Something that opens has the down arrow, which turns when it's open. How a list is sorted changes with a tap, one way after the
    other: the owner hates a dropdown there.
-   Always say "calories", never kcal or energy. The one exception is "1,727 cal" in the small line that stays while the Diary scrolls: beside a date, the whole word has no room.
+   Always say "calories", never kcal or energy. The one exception is "1,727.4 cal" in the small line that stays while the Diary scrolls: beside a date, the whole word has no room.
 6. **The amount never remembers last time.** It starts at 1, or at what the food's own details say.
 7. **Teaspoon and tablespoon are always written in full, with the weight:** "2 tablespoons (32 g)". Never tsp or tbsp.
    A food's brand comes before its amount wherever you see what you ate or what's in a meal: "Acme · 5 g" (`brandAnd()`), because two brands can have different measures.
    Every other amount is written already worked out too: "0.25 scoop", "3 biscuits (49.5 g)", never "0.25 × 1 scoop" (`servingTimes()`).
 8. **Calories don't depend on macros.** The app may suggest a number (calories from macros, what a spoonful weighs), but only
-   uses it when the owner taps Use.
+   uses it when the owner taps Use. The label's calories always win, and never match the macros exactly: labels round, and meat, fibre and sweeteners don't follow 4, 4 and 9.
+   **Carbs never include the fibre.** Labels from America, Canada and Japan count it in the carbs; those from New Zealand, Australia, the UK, Europe and Mexico don't.
+   So a food keeps the carbs as its label prints them, plus `fibreIn`: true when the fibre is inside them. `carbsOf()` is what's counted, everywhere. The form asks
+   "Can you see “kJ” on the label?" (rule 18): labels that show it keep the fibre apart. Only when it could be inside and nothing else says it: the label's own words ("Total Carbohydrate", 炭水化物,
+   net carbs), energy typed in kJ, or more sugar than would be left. It can be skipped: carbs as typed can be too high, never too low. A food without a label is saved with its carbs
+   already without the fibre, like USDA's. Never guess it from the calories: it was tried, and it's wrong too often. Days logged before this keep what they said. Fibre counts as 2 calories a gram in the targets.
 9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
    amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200. Water is also a food, for a meal or on its
    own: search "water". The day shows both together (`waterIn()`), and each is changed where it was added.
 10. **Folders for meals are optional** and can sit inside each other. Logging opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
-12. **Numbers are exact.** Nothing is rounded when it's saved, scaled or added up; only `show()` rounds, for the eye, and always with `round()`, where a half goes up:
-    to one decimal for a food or a meal, and `whole()` to none for the totals of a day or a category, and for the small "**P** 21g **C** 10g **F** 53g"
-    under the calories and under a category (`macroShort()`): bold letters, no dots, always in that order. A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
+12. **What's on the screen adds up.** What's saved is exact, and so are amounts. `total()` rounds each food once, to the one decimal that's shown, and adds up those
+    numbers, so foods, meals, categories and the day always match when the owner sums them. Never round a total by itself: with whole numbers, or with one decimal, 94% of days had a sum that didn't match.
+    A day stays within 1 calorie of exact. Always with `round()`, where a half goes up, and `show()` writes it. One decimal everywhere, also in the small "**P** 21g **C** 10g **F** 53g"
+    under the calories and under a category (`macroShort()`): bold letters, no dots, always in that order. Only the seven numbers over the bars of the last 7 days are whole: a decimal has no room on a closed Fold.
+    A food whose serving is just a weight ("300 g") is typed in grams, so 50 always means 50 g.
 
 13. **Everything can be changed in the app, by hand.** An AI is a faster way, never the only way. Whatever is kept, or comes in through
     `my-data.js`, has a box, a choice or a button on a screen, and so does every list of names (eating categories, reasons). Add a
@@ -80,6 +87,9 @@ with one or two plain sentences about what's different.
     An exact name counts even without a brand. If creating from a scan or online result would replace a saved food, ask for a different name.
     A food has one barcode, the last one scanned. In a Barcode box, "Use barcode" only fills in the number and leaves the rest of the form as typed. "Find it" is for a lookup.
 
+18. **Assume the person knows nothing about health.** That's why they use the app. Never ask what they can't see on the pack, and never use a word that has to be learned first. The app does the thinking,
+    asks only when it can't know, and says in one plain sentence what it did. Every question can be skipped, and then the mistake is on the safe side.
+
 ## How the code works
 
 Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install, so any AI or developer can change it.
@@ -110,7 +120,7 @@ minute, and touches no code:
 
 1. Change or add the line in `my-data.js`. Its first comment explains every field. Copy the label exactly and don't round. If a
    number isn't on the label or from the maker, say so instead of guessing. Name foods as brand, product, flavour: each flavour
-   is its own food. A new food gets `at`, the day you add it. Never change an `id` that has been published. "Opens at" is `opens`.
+   is its own food. A new food gets `at`, the day you add it. With fibre, say which label it is: `fibreIn` true or false. Never change an `id` that has been published. "Opens at" is `opens`.
 2. Run `node tests/logic_test.js`. It checks every line and says which food is wrong and why. Fix the food, not the check.
 3. Show the owner what changed, old and new. Publish when they say so.
 
@@ -182,9 +192,10 @@ A meal or a food that's alone in its category shows no numbers of its own, becau
 A sideways finger anywhere in the purple, or in the line with "Expand all" as far as the first card, changes the day. The whole page follows the finger with the other day already beside it, so it's clear that
 everything is another day: only the arrows, + Log and the menu stay. The arrows glide the same way (`turning()`), and stay, for a tap and for a keyboard. It takes 48 px when it's quick and about 110 when it's slow, and
 1.5 times as far across as up or down (`swipeDay()`). Only where the finger comes down counts: from there it never removes a food, and from a card it never changes the day. Nothing on the screen shows that area, on purpose.
-The top of the Diary is one button, except Protein, Carbs and Fat. None has an arrow, because the owner found it clutter. The calories open fibre, sodium, sugar, saturated fat and the last
-7 days (`moreHtml()`). Protein, Carbs and Fat open the foods they came from (`macroHtml()`): never the meals, most first, with a switch between the three. Anything more about a day goes in
-those two, never on the Diary itself.
+The top of the Diary is one button, except Protein, Carbs, Fat and Fibre. None has an arrow, because the owner found it clutter. The calories open fibre, sodium, sugar, saturated fat and the last
+7 days (`moreHtml()`). Protein, Carbs, Fat and Fibre open the foods they came from (`macroHtml()`): never the meals, most first, with a switch between the four. Under Carbs, one line adds the fibre, for comparing with
+an American or a Japanese label. Anything more about a day goes in those two, never on the Diary itself. Fibre beside the macros is the owner's own choice in Settings, 3 or 4 (`fibreOnTop()`), and the amount screen and a meal follow it: it only
+changes what's shown. Fibre no label says is a dash there, never 0. Never add a switch that puts fibre back into Carbs: one day would have two numbers, and the targets would fit only one of them.
 While the Diary scrolls, a small line stays on top (`small()`): the day and its calories come when the big number has gone, and the macros when the big ones have. So nothing is there twice,
 and there's always a total. It never shows a year, which has no room on a closed Fold.
 The calendar is the only panel that floats in the middle of a phone: the owner preferred it there, and a finger lands best there. It's the app's own (`calendarHtml()`), because the phone's filled the day you chose, and the owner read that as "I logged food". Filled now means food, a ring is the day you're on, and
@@ -213,7 +224,7 @@ The same files can also run as a private page inside Claude, where `window.claud
 
 One JSON file holds everything, one record per line, so any other app can take over:
 `{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried, slots, reasons, order}`. The top of `store.js` explains each field.
-Values are for one serving; `grams` means ml for liquids.
+Values are for one serving; `grams` means ml for liquids. `carbs` are as the label prints them: with `fibreIn` true, take the fibre off.
 
 ## Idea for later: logging in with a ChatGPT account
 

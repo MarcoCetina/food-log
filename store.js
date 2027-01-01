@@ -8,7 +8,7 @@
    What is kept:
      foods/ID      {name, brand, serving, grams, liquid, spoon, kcal ... sodium, barcode, source, shop, start, startIn, used, at, over, gone}
                    Values are for ONE serving. grams is the size of one serving. It means ml when liquid is true or the
-                   serving says ml. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. barcode is the last one scanned, only one for each food. shop is where
+                   serving says ml. carbs are as the label prints them, and fibreIn says if the fibre is inside them: see carbsOf() in foods.js. spoon is what one level tablespoon weighs. start is the amount it opens on, in servings; startIn "g" shows it in g or ml. barcode is the last one scanned, only one for each food. shop is where
                    you buy it. used is when you last logged it or put it in a meal, at when it was made (older foods don't have it). over and gone are only for what comes from my-data.js and was changed or deleted here, for foods,
                    folders, meals and notes alike: see withMine() in foods.js
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
@@ -23,7 +23,7 @@
      reasons       {list: [{id, name, gone}]}                      the same for the reasons in Tried. Empty means REASONS in foods.js
      order         {list: [ids]}                                   folders and meals in the order you dragged them to, all in one list. One
                    that isn't in it comes after the others, by name. So dragging never touches a folder or a meal
-     view          {folder}                                        the folder that was open last
+     view          {folder, swipe, fibre}                          the folder that was open last, which way to swipe a food off, and whether fibre is beside the macros
      backup        {at, since}                                     when a backup was last saved, and when this phone started
      ai            {kind, which, key, model}                       the connected AI, if any (see ai.js). Never goes into a backup
 
@@ -134,7 +134,7 @@ const BACKUP = { app: "my-food-log", version: 1 };
 
 // The fields each record may hold, and their type. Anything else in a file is left out, so a damaged or
 // tampered backup can't put surprises in the database.
-const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])) };
+const FOOD_FIELDS = { name: "string", brand: "string", serving: "string", grams: "number", liquid: "boolean", spoon: "number", ...Object.fromEntries(NUTRIENTS.map((k) => [k, "number"])), fibreIn: "boolean" };
 const FIELDS = {
   targets: { kcal: "number", protein: "number", carbs: "number", fat: "number", fibre: "number", sodium: "number", water: "number", pour: "number", over: "string" },
   foods: { id: "string", ...FOOD_FIELDS, barcode: "string", source: "string", shop: "string", start: "number", startIn: "string", used: "number", at: "string", over: "string", gone: "boolean" },

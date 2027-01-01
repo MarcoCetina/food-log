@@ -19,10 +19,10 @@ with chrome() as b:
     shot = lambda n: pg.screenshot(path=f"{SHOTS}/{n}.png")
     pause = lambda ms=350: pg.wait_for_timeout(ms)
     def kcal():
-        """The day's exact total, worked out from what's kept. The top of the diary has to show the same, in whole numbers."""
+        """The day's total, worked out from what's kept. The top of the diary has to show the same."""
         top = pg.inner_text(".big b").replace(",", "")
-        exact, whole = pg.evaluate("(list) => { const { kcal } = total(list); return [show(kcal), whole(kcal)].map((x) => x.replace(/,/g, '')); }", lst("days").get(pg.get_attribute("#d-pick", "data-date"), {}).get("entries", []))
-        return exact if whole == top else f"{exact}, but the top says {top}"
+        kept = pg.evaluate("(list) => show(total(list).kcal).replace(/,/g, '')", lst("days").get(pg.get_attribute("#d-pick", "data-date"), {}).get("entries", []))
+        return kept if kept == top else f"{kept}, but the top says {top}"
     wide = lambda: pg.evaluate("document.documentElement.scrollWidth - innerWidth")
 
     # first look
@@ -51,7 +51,7 @@ with chrome() as b:
     pg.wait_for_selector("#f-name")
     asked = pg.evaluate("window.__asked.at(-1)")
     ok("photo shrunk and sent", asked["images"] == 1 and asked["imageTypes"][0][0] == "image/jpeg" and asked["imageTypes"][0][1] < 400000, asked["imageTypes"])
-    ok("form filled from the photo", [pg.input_value(f"#f-{k}") for k in ("name", "brand", "serving", "grams", "kcal", "protein")] == ["Weet-Bix", "Sanitarium", "2 biscuits", "33", "117", "4.1"]); shot("06-form")
+    ok("form filled from the photo", [pg.input_value(f"#f-{k}") for k in ("name", "brand", "serving", "grams", "kcal", "protein")] == ["Weet-Bix", "Sanitarium", "2 biscuits", "33", "117", "4.1"]); shot("06-form"); ok("fibre it isn't sure about is asked", pg.is_visible("#f-inside") and pg.locator("[name=f-in]:checked").count() == 0); pg.locator(".seg label:has([name=f-in])", has_text="Yes").click()
     pg.click("[data-do=saveForm]"); pg.wait_for_selector("#amt")
     ok("amount starts at 1", pg.input_value("#amt") == "1"); shot("07-amount"); ok("says it is saved, logging is separate", "Saved to your foods" in pg.inner_text("#sh-b") and pg.is_visible("#a-not") and not day()["entries"] and len(lst("foods")) == 1)
     pg.click("[data-do=more]"); ok("two servings shown live", pg.inner_text("#n-kcal") == "234", pg.inner_text("#n-kcal"))
