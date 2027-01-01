@@ -23,7 +23,7 @@ const MY_DATA = {
   foods: [
     { id: "dymatize-iso100-gourmet-chocolate", name: "ISO100 Hydrolysed, Gourmet Chocolate", brand: "Dymatize", serving: "1 scoop", grams: 32, kcal: 120, protein: 25, carbs: 2, fat: 1, fibre: 0.5, fibreIn: true, sugar: 1, satfat: 0, sodium: 180, source: "https://www.dymatize.com/best-tasting-chocolate" },
     { id: "strawberries-foodie", name: "Strawberries", brand: "Forward Agriculture", shop: "Foodie", serving: "50 g", grams: 50, kcal: 17, protein: 0.5, carbs: 3.5, fat: 0, fibre: 0.9, fibreIn: false },
-    { id: "gillis-flat-white-almond-milk", name: "Flat White, Almond Milk", brand: "Gillis", serving: "160 ml", grams: 160, liquid: true, kcal: 62, protein: 1.3, carbs: 4.5, fat: 4.2 },
+    { id: "gillis-flat-white-almond-milk", name: "Flat White, Almond Milk", brand: "Gillis", serving: "160 ml", grams: 160, liquid: true, kcal: 62, protein: 1.3, carbs: 4.5, fat: 4.2, fibre: 0.4, fibreIn: false },
     { id: "alternative-dairy-co-barista-soy-milk", name: "Barista Soy Milk", brand: "The Alternative Dairy Co", serving: "100 ml", grams: 100, opens: "112 ml", liquid: true, kcal: 59, protein: 3.2, carbs: 4.3, fat: 3, fibre: 0.7, fibreIn: false, sugar: 1.9, satfat: 0.3, sodium: 47, source: "https://www.altdairyco.com/au/products/soy-milk" },
     { id: "so-good-almond-milk-unsweetened", name: "Almond Milk, Unsweetened", brand: "So Good", serving: "100 ml", grams: 100, opens: "112 ml", liquid: true, kcal: 16.5, protein: 0.6, carbs: 0.3, fat: 1.4, fibre: 0.3, fibreIn: false, sugar: 0.1, satfat: 0.1, sodium: 36, source: "https://www.woolworths.com.au/shop/productdetails/744490/sanitarium-so-good-unsweetened-almond-long-life-milk" },
     { id: "beef-top-sirloin-cooked-costco", name: "Beef Top Sirloin NZ, Cooked", shop: "Costco", serving: "100 g", grams: 100, opens: "120 g", kcal: 188, protein: 30, carbs: 0, fat: 6.5, fibre: 0 },
@@ -104,6 +104,8 @@ const MY_DATA = {
     { id: "grove-avocado-oil", name: "Avocado Oil", brand: "Grove", serving: "15 ml", grams: 15, liquid: true, kcal: 122.84, protein: 0, carbs: 0, fat: 13.6, fibre: 0, satfat: 1.9, sodium: 0, source: "https://www.paknsave.co.nz/shop/product/5001119-EA-000", at: "2027-01-01" },
     { id: "woolworths-angus-beef-quarter-pounder", name: "Beef Angus Quarter Pounder", brand: "Woolworths", shop: "Woolworths", serving: "100 g", grams: 100, opens: "113 g", kcal: 241.4, protein: 20, carbs: 2.1, fat: 17.1, satfat: 7.1, sodium: 237, source: "https://www.woolworths.co.nz/shop/product-details/6046447/woolworths-beef-angus-quarter-pounder", at: "2027-01-01" },
     { id: "tio-pablo-corn-tortillas", name: "Corn Tortillas", brand: "Tio Pablo", serving: "100 g", grams: 100, opens: "75 g", kcal: 180.7, protein: 3.4, carbs: 37, fat: 2.1, sodium: 86.3, source: "https://www.woolworths.co.nz/shop/product-details/765596/tio-pablo-corn-tortillas-gluten-free", at: "2027-01-01" },
+    { id: "nunaturals-nustevia-cocoa-syrup", name: "NuStevia Cocoa Syrup", brand: "NuNaturals", serving: "1 teaspoon", grams: 5, opens: "0.25 servings", liquid: true, kcal: 53 / 3, protein: 0, carbs: 4, fat: 0, sugar: 0, sodium: 0, barcode: "0739223006208", source: "https://www.nunaturals.com/products/stevia-cocoa-syrup", at: "2027-01-01" },
+    { id: "muscletech-peptide-185", name: "Peptide 185", brand: "MuscleTech", serving: "1 capsule", opens: "3 servings", kcal: 10 / 3, source: "https://www.muscletech.com/products/peptide-185", at: "2027-01-01" },
   ],
 
   // Folders for meals: { id, name, parent }. parent is another folder's id, or left out
