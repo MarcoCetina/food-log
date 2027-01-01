@@ -4,8 +4,8 @@ const fs = require("fs"), vm = require("vm"), assert = require("assert");
 const dir = process.argv[2] || __dirname + "/..";
 const ctx = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob });
 vm.runInContext(["basics", "my-data", "foods", "share", "store", "online", "ai"].map((f) => fs.readFileSync(`${dir}/${f}.js`, "utf8")).join("\n") +
-  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, exactly, carbsOf, asksFibre, caloriesFromMacros, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES};", ctx);
-const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, exactly, carbsOf, asksFibre, caloriesFromMacros, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES } = ctx.api;
+  "\nthis.api = {MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, parseFoods, tidyFood, num, total, exactly, carbsOf, asksFibre, caloriesFromMacros, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, servings, toCsv, show, sameFood, gramsIn, offFood, goodBarcode, sameBarcode, tidyBackup, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES, weeksOf, mondayOf, scaledBy, round, KG_PER_LB, dayFrom};", ctx);
+const { MY_DATA, ownData, ownNames, ownOrder, ownTargets, makeCode, readCode, SHARED, readAmount, withMine, stamp, lookAlikes, freshItem, triedOf, searchTried, sameFood, parseFoods, num, total, exactly, carbsOf, asksFibre, caloriesFromMacros, search, basicFood, BASICS, WATER, waterIn, servingTimes, servingName, toCsv, show, gramsIn, offFood, goodBarcode, sameBarcode, readBackup, restoreBackup, makeBackup, newest, jsonIn, companyOf, COMPANIES, weeksOf, mondayOf, scaledBy, round, KG_PER_LB, dayFrom } = ctx.api;
 
 let failed = 0, passed = 0;
 const near = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) <= 0.6);
@@ -204,6 +204,7 @@ const SCREENS = {
   reasons: { by: ["id", "gone"], can: (k) => k === "name" && code("openNames").includes("data-name-at") },
   folders: { by: ["id", "over", "gone"], can: box(code("openFolderForm"), "d") },
   meals: { by: ["id", "used", "over", "gone"], can: box(code("openMeal"), "m") },
+  days: { by: ["date"], can: (k) => app.includes(`id="${{ water: "w-ml", weight: "kg-box" }[k]}"`) },
   items: { by: ["food", ...copied], can: (k) => ({ amount: /id="amt"/, unit: /name="unit"/ })[k]?.test(code("openAmount")) }, // copied from the food, which can be changed
   entries: { by: ["id", "at", "food", "group", "groupName", ...copied], can: (k) => ({ amount: /id="amt"/, unit: /name="unit"/, slot: /id="a-slot"/ })[k]?.test(code("openAmount")) },
 };
@@ -284,6 +285,14 @@ eq("the file's order finds its folders and meals", from({ order: ["lunch", "gym"
 eq("categories left out of the file are only hidden", ownNames({}, [{ id: "breakfast", name: "Breakfast" }, { id: "snacks", name: "Snacks" }], [{ id: "breakfast", name: "Early" }]), [{ id: "breakfast", name: "Early" }, { id: "snacks", name: "Snacks", gone: true }]);
 eq("and the ones made in the app stay", ownNames({ list: [{ id: "x1", name: "Supper" }, { id: "x2", name: "early" }] }, [], [{ id: "breakfast", name: "Early" }]).map((s) => [s.id, !!s.gone]), [["breakfast", false], ["x1", false], ["x2", true]]);
 
+// your weight: the average of each week, beside what you ate in it
+eq("a week starts on Monday, also around New Year", ["2026-12-27", "2026-12-28", "2027-01-03", "2027-01-04", "2024-02-29"].map(mondayOf), ["2026-12-21", "2026-12-28", "2026-12-28", "2027-01-04", "2024-02-26"]);
+const on = (date, weight, ...eaten) => ({ date, water: 0, ...(weight ? { weight } : {}), entries: eaten.map((kcal) => ({ name: "Plate", serving: "1", amount: 1, unit: "serving", kcal })) });
+const weighed = [on("2026-12-07", 83), on("2026-12-15", 0, 2000), on("2026-12-21", 82, 0), on("2026-12-27", 81.5, 1000, 500), on("2026-12-28", 0), on("2026-12-29", 0, 1800), on("2026-12-31", 80.8, 1700.5), on("2027-01-01", 80.2, 900)];
+eq("the newest week first, one without a weight left out. Today's food doesn't count yet, and a day without food never does", weeksOf(weighed, "2027-01-01"), [{ from: "2026-12-28", weight: 80.5, kcal: 1750.25 }, { from: "2026-12-21", weight: 81.75, kcal: 1500 }, { from: "2026-12-07", weight: 83, kcal: null }]);
+eq("in any order, and only as many as it's asked for", [weeksOf([...weighed].reverse(), "2027-01-01", 2).map((w) => w.from), weeksOf([], "2027-01-01"), weeksOf([on("2027-01-01", 0, 900)], "2027-01-01")], [["2026-12-28", "2026-12-21"], [], []]);
+eq("every weight in lb comes back as it was typed, to 2 decimals", [...Array(8400)].map((_, i) => round(44.1 + i / 10, 1)).concat([150.25, 177.35, 199.99]).filter((lb) => round(scaledBy(lb, KG_PER_LB) / KG_PER_LB, 2) !== lb), []);
+
 // share codes: exact, tell when they're damaged, and trust nothing
 const whole = { name: "Kūmara 🍠, steamed", brand: "Acme", shop: "Corner & Co", serving: "1 bowl (300 g)", grams: 300, liquid: true, spoon: 14.5, kcal: 202.54321, protein: 0.013, carbs: 60.9, fat: 0, fibre: 6, sugar: 15.05, satfat: 0.1, sodium: 77, barcode: "9400550619126", start: 1 / 3, startIn: "g", fibreIn: true };
 const one = makeCode([{ food: whole, amount: 1, unit: "serving" }]);
@@ -350,6 +359,8 @@ eq("a cut-off file", readBackup(file().slice(0, 40)), { error: "damaged" }); eq(
 const odd = readBackup("My backup:\n" + file({ targets: { kcal: 2000, fat: "x" }, foods: [good, { ...good, id: "../x" }, { id: "f2" }, { ...good, id: "f3", kcal: "<img src=x>", secret: 1 }, null], days: [{ date: "2026-12-29", water: "9", entries: [{ ...good, id: "e1", slot: "brunch", amount: 2, unit: "cups" }, { ...good, id: "e2", amount: 0 }] }, { date: "soon" }] })).data;
 eq("odd foods", odd.foods, [good, { id: "f3", name: "Toast", serving: "1 slice", grams: 40, protein: 3.4, shop: "CornerShop" }]); eq("odd targets", odd.targets, { kcal: 2000 });
 eq("odd day", odd.days, [{ date: "2026-12-29", water: 9, entries: [{ id: "e1", slot: "snacks", amount: 2, unit: "serving", name: "Toast", serving: "1 slice", grams: 40, kcal: 95, protein: 3.4 }] }]);
+eq("your weight is in a backup, and a strange one isn't", readBackup(file({ days: [[80.512645675], ["81"], [-4], [0], [null], []].map(([weight], i) => ({ date: `2026-12-0${i + 1}`, water: 0, weight, entries: [] })) })).data.days.map((d) => d.weight ?? "none"), [80.512645675, "none", "none", "none", "none", "none"]);
+eq("a day without a weight says nothing about it", [Object.keys(readBackup(file({ days: [{ date: "2026-12-01", water: 0, entries: [] }] })).data.days[0]), dayFrom(undefined), dayFrom({ date: "2026-12-01", water: 200, weight: 80, entries: [] })], [["date", "water", "entries"], { entries: [], water: 0 }, { entries: [], water: 200, weight: 80 }]);
 
 // which model, whose key, and reading an answer
 const pickModel = (kind, ids) => newest(ids, COMPANIES[kind].models);
@@ -404,12 +415,21 @@ const memory = (start) => {
   const plain = (b) => JSON.parse(JSON.stringify({ ...b, saved: "", foods: [...b.foods].sort((x, y) => x.id.localeCompare(y.id)) }));
   eq("and back again", plain(now), plain(before));
 
+  // a weight travels with its day: yours stays when adding, a missing one is filled in, and replacing takes theirs
+  const scales = (b) => [...b.days].map((d) => [d.date, d.weight ?? 0, d.water, d.entries.length]), withWeight = { days: [{ date: "2026-12-01", water: 200, weight: 80, entries: [entry("a", "Rice")] }, { date: "2026-12-02", water: 0, entries: [entry("b", "Rice")] }, { date: "2026-12-03", water: 300, weight: 79, entries: [] }] };
+  const theirWeights = readBackup(file({ days: [{ date: "2026-12-01", water: 0, weight: 90, entries: [] }, { date: "2026-12-02", water: 0, weight: 91, entries: [] }, { date: "2026-12-03", water: 0, entries: [entry("c", "Egg")] }, { date: "2026-12-04", water: 0, weight: 92, entries: [] }] })).data;
+  p = await memory(withWeight); const beforeWeights = await makeBackup(p), brought = await restoreBackup(p, theirWeights, false);
+  eq("adding keeps your weight and your food, and fills in what's missing", [brought.days, scales(await makeBackup(p))], [3, [["2026-12-01", 80, 200, 1], ["2026-12-02", 91, 0, 1], ["2026-12-03", 79, 300, 1], ["2026-12-04", 92, 0, 0]]]);
+  eq("adding it again changes nothing", (await restoreBackup(p, theirWeights, false)).days, 0);
+  await restoreBackup(p, theirWeights, true); eq("replacing takes their weights", scales(await makeBackup(p)), scales(theirWeights));
+  await restoreBackup(p, beforeWeights, true); eq("and Undo brings yours back", scales(await makeBackup(p)), scales(beforeWeights));
+
   // swiping two foods off and Undo straight after, on a phone that's slow to save and hasn't told the screen about any of it yet
   const swiping = (works) => {
     const kept = {}, messages = [], coming = new Map(), date = "2026-12-28", S = { date, day: { date, water: 0, sure: true, entries: ["a", "b", "c", "d"].map((id) => entry(id, id)) } };
-    S.store = { put: (kind, id, doc) => new Promise((done, no) => setTimeout(() => (works() ? done((kept.ids = doc.entries.map((e) => e.id))) : no(new Error("full"))), 4)) };
-    const drop = new Function("S", "toast", "coming", "going", "draw", "$", "SAVE_ERRORS", "SAVE_FAILED", "freeze", "drop", `const queue = {}; async ${source("save")}\n${source("changeDay")}\n${source("dropEntries")}\nreturn dropEntries;`)(S, (text, label, undo) => messages.push([text, undo]), coming, new Map(), () => {}, () => null, {}, "not saved", () => {}, () => {});
-    return { S, kept, messages, coming, off: (id) => drop(date, S.day.entries.filter((e) => e.id === id), id, -1), ids: () => S.day.entries.map((e) => e.id) };
+    S.store = { put: (kind, id, doc) => new Promise((done, no) => setTimeout(() => (works() ? done((kept.ids = (kept.doc = doc).entries.map((e) => e.id))) : no(new Error("full"))), 4)) };
+    const [drop, change] = new Function("S", "toast", "coming", "going", "draw", "$", "SAVE_ERRORS", "SAVE_FAILED", "freeze", "drop", "dayFrom", `const queue = {}; async ${source("save")}\n${source("changeDay")}\n${source("dropEntries")}\nreturn [dropEntries, changeDay];`)(S, (text, label, undo) => messages.push([text, undo]), coming, new Map(), () => {}, () => null, {}, "not saved", () => {}, () => {}, dayFrom);
+    return { S, kept, messages, coming, change: (how) => change(date, how), off: (id) => drop(date, S.day.entries.filter((e) => e.id === id), id, -1), ids: () => S.day.entries.map((e) => e.id) };
   };
   let day = swiping(() => true), first = day.off("b"), second = day.off("c");
   await day.messages[1][1]();
@@ -418,6 +438,10 @@ const memory = (start) => {
   eq("one that couldn't be saved is still there, and it says so", [await day.off("b"), day.ids(), day.messages.at(-1)[0]], [false, ["a", "b", "c", "d"], "not saved"]);
   await day.messages[0][1](); full = false; await day.messages[0][1]();
   eq("Undo after that doesn't add it twice", day.ids(), ["a", "b", "c", "d"]);
+  // water, food and weight share one record, so none of them may ever lose another
+  day = swiping(() => true); day.change((d) => { d.weight = 80.5; }); day.off("a"); await day.change((d) => { d.water += 200; });
+  eq("a weight, a swipe and a tap on the water, all at once: nothing gets lost", [day.kept.doc.weight, day.kept.doc.water, day.kept.ids, day.S.day.weight, day.S.day.sure], [80.5, 200, ["b", "c", "d"], 80.5, true]);
+  await day.change((d) => { delete d.weight; }); eq("a weight that's taken away is really gone, and the rest stays", ["weight" in day.kept.doc, "weight" in day.S.day, day.kept.doc.water, day.kept.ids.length], [false, false, 200, 3]);
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

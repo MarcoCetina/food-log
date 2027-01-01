@@ -13,8 +13,9 @@
                    folders, meals and notes alike: see withMine() in foods.js
      folders/ID    {name, parent}                                  parent is another folder's ID, or missing at the top
      meals/ID      {name, folder, items: [{food, amount, unit, name, kcal ...}], used}
-     days/DATE     {date, water, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
-                   water is only what was tapped. Water logged as a food is an entry, and waterIn() in foods.js adds it to the day
+     days/DATE     {date, water, weight, entries: [{id, slot, amount, unit, at, food, group, groupName, name, kcal ...}]}
+                   water is only what was tapped. Water logged as a food is an entry, and waterIn() in foods.js adds it to the day.
+                   weight is always in kg, and missing on a day without one
      targets       {kcal, protein, carbs, fat, fibre, sodium, water, pour}  daily targets, any can be missing. pour is one tap of water
      tried         {list: [{id, name, brand, shop, barcode, food, again, why, note, at}]}   products you've tried. again is
                    "no", "maybe" or "yes"; why holds the ids of reasons, with spaces between; food is a food's ID
@@ -23,7 +24,8 @@
      reasons       {list: [{id, name, gone}]}                      the same for the reasons in Tried. Empty means REASONS in foods.js
      order         {list: [ids]}                                   folders and meals in the order you dragged them to, all in one list. One
                    that isn't in it comes after the others, by name. So dragging never touches a folder or a meal
-     view          {folder, swipe, fibre}                          the folder that was open last, which way to swipe a food off, and whether fibre is beside the macros
+     view          {folder, swipe, fibre, lb}                      the folder that was open last, which way to swipe a food off, whether fibre is beside the macros, and
+                   whether your weight is shown in lb
      backup        {at, since}                                     when a backup was last saved, and when this phone started
      ai            {kind, which, key, model}                       the connected AI, if any (see ai.js). Never goes into a backup
 
@@ -35,6 +37,9 @@
 
 // The eating categories everyone starts with. An entry keeps the id, so a new name never touches the diary.
 const SLOTS = [{ id: "breakfast", name: "Breakfast" }, { id: "lunch", name: "Lunch" }, { id: "dinner", name: "Dinner" }, { id: "snacks", name: "Snacks" }];
+
+// One day as the screens get it, from either home. Nothing saved means an empty day, and weight is only there when there is one
+const dayFrom = (d) => ({ entries: d?.entries || [], water: d?.water || 0, ...(d?.weight ? { weight: d.weight } : {}) });
 
 /* ---------- On this phone ---------- */
 async function phoneStore() {
@@ -69,7 +74,7 @@ async function phoneStore() {
 
   const list = (name) => run(name, "readonly", (t) => t.getAll());
   const one = async (name) => (await run("one", "readonly", (t) => t.get(name)))?.data || {};
-  const day = async (date) => { const d = await run("days", "readonly", (t) => t.get(date)); return { entries: d?.entries || [], water: d?.water || 0 }; };
+  const day = async (date) => dayFrom(await run("days", "readonly", (t) => t.get(date)));
   return {
     list, one, day,
     allDays: () => list("days"),
@@ -100,11 +105,10 @@ function claudeStore(db, uid) {
   const root = `data/users/${uid}`;
   const table = (name) => db.collection(`${root}/lists/${name}`);
   const docs = (s) => s.docs.map((d) => ({ ...d.data(), id: d.id }));
-  const day = (d) => ({ entries: d?.entries || [], water: d?.water || 0 });
   return {
     list: async (name) => docs(await table(name).get()),
     one: async (name) => (await db.doc(`${root}/${name}`).get()).data() || {},
-    day: async (date) => day((await table("days").doc(date).get()).data()),
+    day: async (date) => dayFrom((await table("days").doc(date).get()).data()),
     async allDays() {
       const all = [];
       for (let after = ""; ;) { // this database hands out at most 1,000 days at a time
@@ -115,7 +119,7 @@ function claudeStore(db, uid) {
       }
     },
     watchList: (name, next, fail) => table(name).onSnapshot((s) => next(docs(s), !s.metadata.fromCache), fail),
-    watchDay: (date, next, fail) => table("days").doc(date).onSnapshot((s) => next(day(s.data()), !s.metadata.fromCache), fail),
+    watchDay: (date, next, fail) => table("days").doc(date).onSnapshot((s) => next(dayFrom(s.data()), !s.metadata.fromCache), fail),
     watchOne: (name, next, fail) => db.doc(`${root}/${name}`).onSnapshot((s) => next(s.data() || {}, !s.metadata.fromCache), fail),
     put: (name, id, data) => table(name).doc(id).set(data),
     async putMany(name, list) { // a few at a time, so a big backup doesn't hit the limit on writes
@@ -144,6 +148,7 @@ const FIELDS = {
   folders: { id: "string", name: "string", parent: "string", over: "string", gone: "boolean" },
   meals: { id: "string", name: "string", folder: "string", used: "number", over: "string", gone: "boolean" },
   items: { food: "string", amount: "number", unit: "string", ...FOOD_FIELDS },
+  days: { date: "string", water: "number", weight: "number" }, // and its entries
   entries: { id: "string", slot: "string", at: "string", food: "string", group: "string", groupName: "string", amount: "number", unit: "string", ...FOOD_FIELDS },
 };
 const only = (o, kind) => Object.fromEntries(Object.entries(FIELDS[kind]).filter(([k, type]) => typeof o?.[k] === type && (type !== "number" || Number.isFinite(o[k]))).map(([k]) => [k, o[k]]));
@@ -169,7 +174,7 @@ function tidyBackup({ saved, targets, foods, folders, meals, days, tried, slots,
     folders: kept(folders, "folders").map(({ o }) => o),
     meals: kept(meals, "meals").map(({ from, o }) => ({ ...o, items: eaten(from.items, "items") })),
     days: (Array.isArray(days) ? days : []).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d?.date)).sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({
-      date: d.date, water: d.water > 0 ? Number(d.water) : 0,
+      date: d.date, water: d.water > 0 ? Number(d.water) : 0, ...(only(d, "days").weight > 0 ? { weight: d.weight } : {}),
       entries: eaten(d.entries, "entries").filter((e) => goodId(e.id)).map((e) => ({ ...e, slot: known.has(e.slot) ? e.slot : "snacks" })),
     })),
     // a backup from before these lists existed says nothing about them, so restoring one leaves yours alone
@@ -217,8 +222,8 @@ async function restoreBackup(store, data, replace) {
     const d = { ...day, entries: day.entries.map((e) => (become[e.slot] ? { ...e, slot: become[e.slot] } : e)) };
     const old = replace ? null : daysHere.get(d.date);
     if (!old) { days.push({ id: d.date, ...d }); continue; }
-    const mine = has(old.entries, id), missing = d.entries.filter((e) => !mine.has(e.id));
-    if (missing.length || (!old.water && d.water)) days.push({ id: d.date, date: d.date, water: old.water || d.water, entries: [...old.entries, ...missing] });
+    const mine = has(old.entries, id), missing = d.entries.filter((e) => !mine.has(e.id)), weight = old.weight || d.weight;
+    if (missing.length || (!old.water && d.water) || (!old.weight && weight)) days.push({ id: d.date, date: d.date, water: old.water || d.water, ...(weight ? { weight } : {}), entries: [...old.entries, ...missing] });
   }
   await store.putMany("days", days);
   brought.days = days.length;

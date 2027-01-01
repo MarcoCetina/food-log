@@ -6,6 +6,7 @@ without a connection, an account or any AI.
 - Scan a barcode, search, or type a food in once. After that it's in your list.
 - Group foods into meals with your own names, in folders if you like.
 - See calories, protein, carbs, fat and water against your own targets.
+- Type your weight when you like, in kg or lb, and see each week's average beside what you ate.
 - Share a food or a meal as a short code or a link. Whoever gets it pastes it into their own app.
 - Note the products you've tried, and see “don't buy again” when you search or scan them in the shop.
 - Save one backup file and restore it on any phone or computer. Or download the diary for a spreadsheet or Power BI.

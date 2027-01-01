@@ -40,6 +40,9 @@ with one or two plain sentences about what's different.
 9. **Liquids and water are in ml.** No glasses or cups for water. Water stays small on the screen: one tap is 200 ml, or the
    amount typed between the buttons, which goes back the next time the app opens. Settings can change the 200. Water is also a food, for a meal or on its
    own: search "water". The day shows both together (`waterIn()`), and each is changed where it was added.
+   **Weight is on the same line, on the left,** and the water stays beside its own buttons: with the weight in between, − and + looked as if they changed it. A phone
+   leaves out the word "water", because the drop says it already. Settings shows it in kg or lb, and it's always kept in kg, exactly, with its day. A tap on it, and not on
+   the empty space beside it, opens the box for that day, and under it each week's average beside what was eaten that week (`weeksOf()`), because one weight alone says little.
 10. **Folders for meals are optional** and can sit inside each other. Logging opens at the folder that was open last.
 11. **New Zealand English** in the app, in comments and in replies: colour, fibre, litre, yoghurt.
 12. **What's on the screen adds up.** What's saved is exact, and so are amounts. `total()` rounds each food once, to the one decimal that's shown, and adds up those
@@ -98,7 +101,7 @@ Plain HTML, CSS and JavaScript. No framework, no build step, nothing to install,
 | --- | --- |
 | `index.html` | The page and all styles. Its Content-Security-Policy lists every outside address the app may talk to |
 | `app.js` | The screens. Its first comment says where to make common changes |
-| `foods.js` | Food logic without any screen: reading pasted text, adding up, search, spoons |
+| `foods.js` | Food logic without any screen: reading pasted text, adding up, search, spoons, and your weight by week |
 | `store.js` | Where everything is kept, what each record holds, backup and restore |
 | `online.js` | Barcodes and Open Food Facts |
 | `ai.js` | The optional AI helper, with one entry for each company |
@@ -191,7 +194,9 @@ In the Diary each category is a white card (`.cat`) on a light purple page, with
 A meal or a food that's alone in its category shows no numbers of its own, because the heading right above already says them.
 A sideways finger anywhere in the purple, or in the line with "Expand all" as far as the first card, changes the day. The whole page follows the finger with the other day already beside it, so it's clear that
 everything is another day: only the arrows, + Log and the menu stay. The arrows glide the same way (`turning()`), and stay, for a tap and for a keyboard. It takes 48 px when it's quick and about 110 when it's slow, and
-1.5 times as far across as up or down (`swipeDay()`). Only where the finger comes down counts: from there it never removes a food, and from a card it never changes the day. Nothing on the screen shows that area, on purpose.
+1.5 times as far across as up or down (`swipeDay()`). Only where the finger comes down counts: from there it never removes a food, and from a card it never changes the day.
+The empty space under the last card does the same, for a thumb that has just read the day. From there the new day opens at its end too, never at its top: a food would then be under the same finger, and the next swipe would take it off.
+The days are then scrolled to different places, so each one beside it is a whole page (`.whole`) and the arrows move along. + Log, a message and the menu stay out of it. Nothing on the screen shows that area, on purpose.
 The top of the Diary is one button, except Protein, Carbs, Fat and Fibre. None has an arrow, because the owner found it clutter. The calories open fibre, sodium, sugar, saturated fat and the last
 7 days (`moreHtml()`). Protein, Carbs, Fat and Fibre open the foods they came from (`macroHtml()`): never the meals, most first, with a switch between the four. Under Carbs, one line adds the fibre, for comparing with
 an American or a Japanese label. Anything more about a day goes in those two, never on the Diary itself. Fibre beside the macros is the owner's own choice in Settings, 3 or 4 (`fibreOnTop()`), and the amount screen and a meal follow it: it only
@@ -224,7 +229,7 @@ The same files can also run as a private page inside Claude, where `window.claud
 
 One JSON file holds everything, one record per line, so any other app can take over:
 `{app: "my-food-log", version: 1, saved, targets, foods, folders, meals, days, tried, slots, reasons, order}`. The top of `store.js` explains each field.
-Values are for one serving; `grams` means ml for liquids. `carbs` are as the label prints them: with `fibreIn` true, take the fibre off.
+Values are for one serving; `grams` means ml for liquids. A day's `weight` is in kg. `carbs` are as the label prints them: with `fibreIn` true, take the fibre off.
 
 ## Idea for later: logging in with a ChatGPT account
 

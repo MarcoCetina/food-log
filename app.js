@@ -146,6 +146,7 @@ const ICON = {
   search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
   folder: svg('<path d="M3 6h6l2 2.5h10V19H3z"/>'),
   drop: svg('<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'),
+  scale: svg('<path d="M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4z"/><path d="M8 10.5a4.6 4.6 0 0 1 8 0zM12 10.2l1-2"/>'),
   bin: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
 };
 
@@ -162,6 +163,7 @@ const S = {
   macro: "protein",       // which of the three that screen shows
   kind: "food",           // "meal" or "food": which list the search screen shows
   fibre: null,            // true or false: fibre beside the macros at the top of the Diary. Until you choose, it's there when it has a target: see fibreOnTop()
+  lb: false,              // true: your weight is shown, and typed, in lb. It's kept in kg either way
   swipe: "left",          // which way to swipe a food in the diary or in a meal to remove it: "left", "right", "both" or "off"
   folder: "",             // the folder open in the meals list. Saved, so logging a food opens where you left off
   order: [],              // the ids of folders and meals in the order you dragged them to: see inOrder()
@@ -177,7 +179,7 @@ const S = {
   backup: {},             // when the last backup was saved. Only used on the phone
   install: null,          // the browser's offer to put the app on the home screen
 };
-let limit = 60; // rows shown in a food list before "Show more"
+let limit = 60; // rows shown in a list before "Show more"
 const STARTERS = [WATER, ...BASICS.map(basicFood)];
 // Starter foods gained ml and spoon weights later. A saved copy whose numbers you haven't changed gets the new version.
 const OLD_SERVINGS = ["100 g", "1 cup", "2 tablespoons", "1 tablespoon (15 ml)"];
@@ -263,7 +265,7 @@ function openFolder(id) {
   S.folder = folderById(id) ? id : "";
   saveView();
 }
-const saveView = () => S.store.putOne("view", { folder: S.folder, swipe: S.swipe, ...(S.fibre == null ? {} : { fibre: S.fibre }) }).catch(() => {}); // only a convenience, so a failure isn't worth a message
+const saveView = () => S.store.putOne("view", { folder: S.folder, swipe: S.swipe, ...(S.fibre == null ? {} : { fibre: S.fibre }), ...(S.lb ? { lb: true } : {}) }).catch(() => {}); // only a convenience, so a failure isn't worth a message
 
 /* ---------- Saving ---------- */
 
@@ -275,16 +277,16 @@ async function save(job) {
   }
 }
 
-/* Changes one day: change(day) edits {entries, water} in place. Changes to a day wait their turn, and each one starts
+/* Changes one day: change(day) edits {entries, water, weight} in place. Changes to a day wait their turn, and each one starts
    from the latest saved copy, so two quick taps can't overwrite each other. */
 const queue = {};
 function changeDay(date, change) {
   queue[date] = (queue[date] || Promise.resolve()).then(() => save(async () => {
     const ready = S.day?.date === date && S.day.sure;
-    const day = structuredClone(ready ? { entries: S.day.entries, water: S.day.water } : await S.store.day(date));
+    const day = structuredClone(ready ? dayFrom(S.day) : await S.store.day(date));
     change(day);
     await S.store.put("days", date, { date, ...day });
-    if (S.day?.date === date) S.day = { ...S.day, ...day }; // the next one waiting starts from this, even before the store has told the screen. An Undo straight after a removal would bring back the day from before both
+    if (S.day?.date === date) S.day = { date, ...day, sure: S.day.sure }; // the next one waiting starts from this, even before the store has told the screen. An Undo straight after a removal would bring back the day from before both
   }));
   return queue[date];
 }
@@ -373,6 +375,7 @@ function draw() {
     for (const [k] of TARGETS) if (document.activeElement !== $("g-" + k)) $("g-" + k).value = S.targets[k] ?? "";
     $("g-swipe").value = S.swipe;
     document.querySelector(`[name="g-top"][value="${fibreOnTop() ? 4 : 3}"]`).checked = true;
+    document.querySelector(`[name="g-weight"][value="${kgOrLb()}"]`).checked = true;
     suggest();
     paint($("slots-box"), `<p>${esc(liveSlots().map((s) => s.name).join(", "))}.</p><div class="acts"><button class="sec" data-do="editSlots" id="s-slots">Add or rename</button></div>`);
     paint($("data-box"), dataHtml());
@@ -382,7 +385,9 @@ function draw() {
   if ($("add-found")) paint($("add-found"), listHtml($("add-q").value, true));
   if ($("k-found")) paint($("k-found"), macroHtml());
   if ($("is-found")) paint($("is-found"), matchHtml($("is-q").value));
+  if ($("kg-weeks")) paint($("kg-weeks"), weeksHtml());
   if (S.tab === "diary") paint($("mini"), miniHtml());
+  if (atEnd && S.day && S.tab === "diary") { if (atEnd === S.date) scrollTo(0, document.documentElement.scrollHeight); atEnd = ""; }
   small(); // the page may have become shorter
   turning();
 }
@@ -436,12 +441,13 @@ function topHtml() {
 }
 // What's in the purple below the date: everything there that belongs to the day
 function dayTop() {
-  const want = S.targets, four = fibreOnTop(), sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []);
+  const want = S.targets, four = fibreOnTop(), sum = total(S.day?.entries || []), eaten = sum.kcal, water = (S.day?.water || 0) + waterIn(S.day?.entries || []), kg = S.day?.weight;
   return `<div class="now"><div><div class="big"><button data-do="dayMore" id="d-more" aria-label="${S.day ? show(eaten) : "–"} calories. Open fibre, sodium and the last 7 days"><b>${S.day ? show(eaten) : "–"}</b><span>calories</span></button>
       ${want.kcal ? `<p>${leftText("")}<small>of ${show(want.kcal)}</small></p>` : `<button class="sec" data-do="tab" data-tab="settings" id="d-target">Set your targets</button>`}</div>
     ${want.kcal ? bar(eaten / want.kcal) : ""}</div>
     <dl class="macros${four ? " four" : ""}">${(four ? WITH_FIBRE_TOO : MACROS).map(([k, name]) => { const over = want[k] && k !== "fibre" ? round(sum[k] - want[k], 1) : 0; /* more fibre than the target is fine */ return `<div><dt><button data-do="macro" data-kind="${k}" id="d-${k}" aria-label="${name}, ${show(sum[k])} g. See which foods it came from">${name}</button></dt><dd>${show(sum[k])} <small>${want[k] ? `${four ? "of" : "/"} ${show(want[k])} g` : "g"}</small>${want[k] ? bar(sum[k] / want[k]) : ""}${over > 0 ? `<small class="over">${show(over)} g over</small>` : ""}</dd></div>`; }).join("")}</dl></div>
-    <div class="water"><button data-do="water" id="w-set">${ICON.drop}<span><b>${show(water)}</b> <small>${want.water ? `/ ${show(want.water)} ml water` : "ml water"}</small>${want.water ? bar(water / want.water) : ""}</span></button>
+    <div class="water"><button class="kg" data-do="weight" id="kg-set"${kg ? ` aria-label="Weight, ${weightText(kg)}"` : ""}>${ICON.scale}<span>${kg ? `<b>${show(inKgOrLb(kg))}</b> <small>${kgOrLb()}</small>` : "<small>Weight</small>"}</span></button>
+      <button data-do="water" id="w-set" aria-label="${show(water)}${want.water ? ` of ${show(want.water)}` : ""} ml water">${ICON.drop}<span><b>${show(water)}</b> <small${want.water ? ' class="goal"' : ""}>${want.water ? `of ${show(want.water)} ` : ""}ml<i> water</i></small>${want.water ? bar(water / want.water) : ""}</span></button>
       <div class="pour"><button data-do="pour" data-by="-1" id="w-less" aria-label="Take away this much water">${ICON.minus}</button><label><input id="w-by" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="${want.pour || POUR}" value="${esc(S.pour)}" aria-label="How much water one tap adds, in ml">ml</label><button data-do="pour" data-by="1" id="w-more" aria-label="Add this much water">${ICON.plus}</button></div></div>`;
 }
 
@@ -451,9 +457,9 @@ function miniHtml() {
   const name = dayName(), near = /^(Today|Yesterday|Tomorrow)$/.test(name);
   return `<span class="wrap"><span>${near ? name : `<span class="wd">${onWeekday(S.date)} </span>${onDay(S.date)}`} <b>${S.day ? show(eatenNow()) : "–"}</b> <small class="cal">cal</small></span>${macroShort(total(S.day?.entries || []))}</span>`;
 }
-// Each part of it comes when the big one it stands for has gone under it
-function small() {
-  const mini = $("mini"), big = S.tab === "diary" && document.querySelector(".big b"), macro = big && document.querySelector(".macros dd"), under = mini.offsetHeight + 4;
+// Each part of it comes when the big one it stands for has gone under it. mini and page: those of a day beside this one, see turning()
+function small(mini = $("mini"), page = document) {
+  const big = S.tab === "diary" && page.querySelector(".big b"), macro = big && page.querySelector(".macros dd"), under = mini.offsetHeight + 4;
   const bar = macro && macro.querySelector(".bar"); // the numbers end 6 px above their bar
   mini.classList.toggle("on", !!big && big.getBoundingClientRect().bottom <= under);
   mini.classList.toggle("full", !!macro && (bar ? bar.getBoundingClientRect().top - 6 : macro.getBoundingClientRect().bottom) <= under);
@@ -530,6 +536,22 @@ function weekHtml(week) {
   return `<h3 class="lab">${S.date === S.today ? "Last 7 days" : `7 days, up to ${toDate(S.date).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}`}</h3>
     ${[["kcal", "Calories", ""], ["protein", "Protein", " g"]].map(chart).join("")}
     <p><small>${n ? `The average counts the ${n === 1 ? "one day" : `${n} days`} you logged${eaten.length > n ? ", not today" : ""}.` : "The average starts after your first whole day."}</small></p>`;
+}
+
+/* ---------- Weight ---------- */
+const kgOrLb = () => (S.lb ? "lb" : "kg"), inKgOrLb = (kg) => (S.lb ? kg / KG_PER_LB : kg), weightText = (kg) => `${show(inKgOrLb(kg))} ${kgOrLb()}`;
+// "This week", "Last week", "21 to 27 December" or "28 December to 3 January". With the year only when it's nearly a year ago, or more
+const dayAndMonth = daily({ day: "numeric", month: "long" });
+const dayInWords = (date) => { const name = dayName(date); return /^(Today|Yesterday|Tomorrow)$/.test(name) ? name : `${name} ${dayAndMonth(date)}`; }; // "Today", or "Tuesday 22 December"
+function weekName(from) {
+  const to = shiftDay(from, 6), now = mondayOf(S.today), first = from.slice(0, 7) === to.slice(0, 7) ? toDate(from).getDate() : dayAndMonth(from);
+  return from === now ? "This week" : from === shiftDay(now, -7) ? "Last week" : `${first} to ${dayAndMonth(to)}${from < shiftDay(now, -330) ? ` ${to.slice(0, 4)}` : ""}`;
+}
+// Under the box for today's weight: each week's average, beside what you ate that week
+function weeksHtml() {
+  const weeks = weeksOf(flow.days || [], S.today, limit + 1); // one more than it shows, to know if there are more
+  return !weeks.length ? "" : `<h3 class="lab">Average for each week</h3><ul>${weeks.slice(0, limit).map((w) => `<li class="row"><span>${weekName(w.from)}${w.kcal ? `<small>${show(w.kcal)} calories a day</small>` : ""}</span><b>${weightText(w.weight)}</b></li>`).join("")}</ul>
+    ${weeks.length > limit ? `<button class="txt" data-do="showMore" id="kg-more">Show more</button>` : ""}<p class="hint">Your weight goes up and down from one day to the next, mostly from water. The average shows what's really happening.</p>`;
 }
 
 // The first thing a new person sees: how to save a first food, or bring back a backup
@@ -638,6 +660,7 @@ function mealsHtml(pre, rows) {
 const settingsHtml = () => `<div class="set">
   <section class="meal"><h2>Daily targets</h2><p>Leave a box empty for no target.</p><div class="goals">${TARGETS.map(([k, label]) => `${k === "water" ? '<div class="sum" id="g-sum" role="status"></div>' : ""}<label class="f">${label}<input id="g-${k}" inputmode="decimal" autocomplete="off"${k === "pour" ? ` placeholder="${POUR}"` : ""}></label>`).join("")}</div></section>
   <section class="meal"><h2>Top of the Diary</h2><div class="seg" role="radiogroup" aria-label="Top of the Diary">${[[3, "3 macros"], [4, "Macros and fibre"]].map(([n, words]) => `<label><input type="radio" name="g-top" value="${n}">${words}</label>`).join("")}</div></section>
+  <section class="meal"><h2>Weight</h2><div class="seg" role="radiogroup" aria-label="Weight">${[["kg", "Kilograms (kg)"], ["lb", "Pounds (lb)"]].map(([k, words]) => `<label><input type="radio" name="g-weight" value="${k}">${words}</label>`).join("")}</div></section>
   <section class="meal"><h2>Eating categories</h2><div id="slots-box"></div></section>
   <section class="meal"><h2>Swipe to remove</h2><label class="f" style="padding:0">Swipe a food in your diary or in a meal<select id="g-swipe"><option value="left">Right to left</option><option value="right">Left to right</option><option value="both">Both ways</option><option value="off">Off</option></select></label></section>
   <section class="meal"><h2>Your data</h2><div id="data-box"></div></section>
@@ -1549,6 +1572,24 @@ const act = {
     closeSheet();
     if (ml !== (S.day?.water || 0) + logged) changeDay(S.date, (day) => { day.water = Math.max(0, ml - waterIn(day.entries)); });
   },
+  // your weight on this day. The box comes first, and the weeks under it as soon as they've been read, so a slow phone never keeps you waiting
+  async weight() {
+    if (!S.day) return;
+    const { date, weight: kg } = S.day, shown = kg ? String(round(inKgOrLb(kg), 2)) : "";
+    screen({ date, shown });
+    limit = 4; // a month of weeks, so the panel stays small
+    sheet("Weight", `<label class="f" style="padding:0">${dayInWords(date)}, ${kgOrLb()}<input id="kg-box" inputmode="decimal" autocomplete="off" value="${shown}"></label><p class="err" id="kg-err" role="alert" hidden></p><div id="kg-weeks"></div>`, `<button class="pri" data-do="saveWeight">Save</button>`, null, "short");
+    if (!kg) $("kg-box").focus(); // with a weight there already, you may have come for the weeks, and the keyboard would cover them
+    const mine = flow, days = await S.store.allDays().catch(() => null);
+    if (days && flow === mine) { flow.days = days; draw(); }
+  },
+  // emptied means no weight on that day
+  saveWeight() {
+    const text = $("kg-box").value.trim(), typed = num(text), kg = typed && (S.lb ? scaledBy(typed, KG_PER_LB) : typed), { date, shown } = flow;
+    if (text && !(kg >= 20 && kg <= 400)) return fail("kg-err", `Type your weight in ${kgOrLb()}, such as ${S.lb ? "160" : "72.5"}. For ${S.lb ? "kg" : "lb"}, change it in Settings.`);
+    closeSheet();
+    if (text !== shown) changeDay(date, (day) => { if (text) day.weight = kg; else delete day.weight; });
+  },
 
   // finding and adding
   add(el) {
@@ -1986,6 +2027,7 @@ const act = {
       ...days.sort((a, b) => a.date.localeCompare(b.date)).flatMap((d) => [
         ...(d.entries || []).map((e) => [d.date, slotName(e.slot), e.groupName, e.name, e.brand, e.amount, unitText(e), e.serving, e.grams, ...worth(e)]),
         ...(d.water ? [[d.date, "", "", "Water", "", d.water, "ml"]] : []),
+        ...(d.weight ? [[d.date, "", "", "Weight", "", round(inKgOrLb(d.weight), 2), kgOrLb()]] : []),
       ])]);
   },
   // the same columns Paste understands, so this file's contents can be pasted straight back in
@@ -2170,6 +2212,7 @@ document.addEventListener("input", ({ target: t }) => {
 document.addEventListener("change", ({ target: t }) => {
   if (t.id === "g-swipe") { S.swipe = t.value; saveView(); return; }
   if (t.name === "g-top") { S.fibre = t.value === "4"; saveView(); return; }
+  if (t.name === "g-weight") { S.lb = t.value === "lb"; saveView(); return; }
   if (t.id === "to") flow.slot = t.value;
   if (t.id === "a-slot" && $("a-go").dataset.follows) $("a-go").textContent = `Log to ${slotName(t.value)}`;
   if (t.name === "add-kind" || t.name === "lib-kind") { S.picked = null; S.kind = t.value; limit = 60; draw(); }
@@ -2262,25 +2305,37 @@ function swipeNote(note, e) {
    Only the arrows, + Log and the menu stay.
    turn: the page on its way. {x} under a finger, or {by, from, high, done, lead} gliding to its place. by is 1 or -1 for the day that comes in, and 0 when it's the same one. high is how tall the purple was.
    lead is the glide of the cards, which keeps the time for the rest.
+   end: it started in the empty space under the last card. Then the new day opens at its end too, so that space is there again for the next swipe. At its top there would be a food under the same finger,
+   and the next swipe would take it off. The days can then be scrolled to different places, so each one beside this one is a whole page (.whole) and the arrows move along.
    sides: the days beside it, by -1 and 1, as pictureOf() gives them, with how much taller they are in the purple (more). near: what was eaten on them, by date.
    The page is drawn again whenever something is saved or read, so turning() puts everything back where it was */
-let turn = null, sides = {}, near = new Map();
+let turn = null, sides = {}, near = new Map(), atEnd = ""; // atEnd: the day that has to open at its end, as soon as it's drawn
 const TURN = 280, wide = () => document.documentElement.clientWidth;
 const clamp = (x, most) => Math.max(-most, Math.min(most, x));
 // For someone who asked for less motion only the date follows the finger, and the rest is there at once
-const movers = () => [$("d-strip"), ...(calm.matches ? [] : [$("d-page"), $("diary"), ...document.querySelectorAll("#band > .side")])].filter(Boolean);
-// What another day looks like. Only to look at: without ids, and nothing in it can be tapped
-function pictureOf(date, day) {
+const movers = () => (turn?.end ? (calm.matches ? [] : [$("view"), $("band"), $("mini"), ...document.querySelectorAll(".whole")])
+  : [$("d-strip"), ...(calm.matches ? [] : [$("d-page"), $("diary"), ...document.querySelectorAll("#band > .side")])]).filter(Boolean);
+// What another day looks like. Only to look at: without ids, and nothing in it can be tapped. end: as a whole page, and otherwise as the parts that slide
+function pictureOf(date, day, end) {
   const now = { date: S.date, day: S.day, picked: S.picked, lit: S.lit }, plain = (html) => html.replace(/ id="[^"]*"/g, "");
   Object.assign(S, { date, day, picked: null, lit: "" });
-  try { return { label: dayLabel(date), top: plain(dayTop()), list: `<div class="wrap">${plain(diaryHtml())}</div>` }; } finally { Object.assign(S, now); }
+  try {
+    const list = `<div class="wrap">${plain(diaryHtml())}</div>`;
+    return end ? { whole: `<div class="pic"><div class="band"><div class="wrap">${plain(topHtml())}</div></div>${list}</div><div class="slim">${plain(miniHtml())}</div>` } : { label: dayLabel(date), top: plain(dayTop()), list };
+  } finally { Object.assign(S, now); }
+}
+// Puts a whole page beside this one at its end, or at the place where you left it, with the small line it has there
+function scrollWhole(box, at) {
+  const [pic, slim] = box.children;
+  pic.style.marginTop = `${-(at ?? Math.max(0, pic.offsetHeight - innerHeight))}px`; // offsetHeight is a whole number, like the end of a real page
+  small(slim, pic);
 }
 // Reads the days beside this one when a swipe starts
-async function lookBeside() {
+async function lookBeside(end) {
   const { date } = S;
   await Promise.all([-1, 1].map(async (by) => {
     const there = shiftDay(date, by), day = calm.matches ? null : await S.store?.day(there).catch(() => null);
-    if (day && S.date === date) { near.set(there, day); sides[by] = pictureOf(there, { date: there, ...day, sure: true }); }
+    if (day && S.date === date) { near.set(there, day); sides[by] = pictureOf(there, { date: there, ...day, sure: true }, end); }
   }));
   if (turn && S.date === date) { dropSides(); turning(); }
 }
@@ -2291,8 +2346,10 @@ function turning() {
   if (!strip) return endTurn(); // you went on to another screen
   document.body.classList.add("sliding");
   document.body.classList.toggle("led", !t.done);
+  document.body.classList.toggle("paged", !!t.end);
   for (const by of [-1, 1]) {
     const it = sides[by], put = (box, kind, html) => { if (!html || box.querySelector(`:scope > .side[data-by="${by}"]`)) return; box.insertAdjacentHTML("beforeend", `<div class="side ${kind}" data-by="${by}" style="left:${by * wide()}px" inert aria-hidden="true">${html}</div>`); return box.lastElementChild; };
+    if (t.end) { const made = it && !calm.matches && put(document.body, "whole", it.whole); if (made) scrollWhole(made, it.at); continue; }
     put(strip, "beside", it?.label || dayLabel(shiftDay(S.date, by)));
     if (calm.matches || !it) continue;
     const top = put(page, "", it.top);
@@ -2300,7 +2357,9 @@ function turning() {
     put(band, "list", it.list);
   }
   if (!t.done) {
-    for (const el of [band, ...movers()]) { for (const a of el.getAnimations()) a.cancel(); if (el !== band) el.style.transform = `translateX(${t.x}px)`; } // it may be caught while it was still gliding
+    const moving = movers();
+    for (const el of new Set([band, ...moving])) { for (const a of el.getAnimations()) a.cancel(); if (moving.includes(el)) el.style.transform = `translateX(${t.x}px)`; } // it may be caught while it was still gliding
+    if (t.end) return;
     // a day that's taller in the purple, by a line that says "over", makes room for itself as soon as it comes in
     const more = sides[-Math.sign(t.x)]?.more, room = more > 0 ? `${more * Math.min(1, Math.abs(t.x) / 50)}px` : "";
     if (page.style.paddingBottom !== room) page.style.paddingBottom = room;
@@ -2313,49 +2372,67 @@ function turning() {
     if (t.done.has(el)) continue;
     t.done.add(el);
     const a = glide(el, { transform: `translateX(${t.from}px)` }, { transform: "none" });
-    if (el.id === "diary") { t.lead = a; a.onfinish = () => { if (turn === t) endTurn(); }; }
+    if (el.id === (t.end ? "view" : "diary")) { t.lead = a; a.onfinish = () => { if (turn === t) endTurn(); }; }
   }
+  if (t.end) return;
   t.tall?.cancel();
   const high = band.offsetHeight;
   if (Math.abs(high - t.high) > 0.5) t.tall = glide(band, { height: `${t.high}px` }, { height: `${high}px` }); // so the cards don't jump
 }
-const letGo = () => { for (const el of movers()) el.style.transform = el.style.paddingBottom = ""; };
+const letGo = () => { for (const el of [$("d-strip"), $("d-page"), $("diary"), $("band"), $("view"), $("mini"), ...document.querySelectorAll(".side")]) if (el) el.style.transform = el.style.paddingBottom = ""; };
 function endTurn() {
   turn = null; sides = {}; near.clear();
-  document.body.classList.remove("sliding", "led");
+  document.body.classList.remove("sliding", "led", "paged");
   letGo(); dropSides();
   $("view").style.minHeight = "";
 }
-function turnDay(by) {
+// One that started in the other place may still be gliding, with other parts of the page: it's there at once
+function finishOther(end) {
+  if (!turn || !!turn.end === end) return;
+  for (const el of [$("band"), ...movers()]) for (const a of el.getAnimations()) a.cancel();
+  endTurn();
+}
+function turnDay(by, end = false) {
   if (!$("d-strip")) return endTurn();
-  const to = shiftDay(S.date, by), view = $("view"), t = calm.matches ? null : { by, from: xOf($("d-strip")) + by * wide(), high: $("band").offsetHeight, done: new Set() };
+  finishOther(end);
+  const to = shiftDay(S.date, by), view = $("view"), t = calm.matches ? null : { by, end, from: xOf(end ? view : $("d-strip")) + by * wide(), high: $("band").offsetHeight, done: new Set() };
   if (by) {
-    if (t) view.style.minHeight = `${view.offsetHeight}px`; // a day that's still being read is short for a moment, and the page would jump up
+    if (t && !end) view.style.minHeight = `${view.offsetHeight}px`; // a day that's still being read is short for a moment, and the page would jump up
     dropSides();
-    sides = t ? { [-by]: pictureOf(S.date, S.day) } : {};
+    sides = t ? { [-by]: { ...pictureOf(S.date, S.day, end), at: scrollY } } : {};
     S.picked = null;
+    atEnd = end ? to : "";
   }
   turn = t;
   if (by) showDay(to, near.get(to)); else turning();
   if (t) setTimeout(() => { if (turn === t) endTurn(); }, TURN + 1000); else endTurn(); // in case the phone was put away half way
 }
-/* The whole purple top of the Diary, and the line with "Expand all" as far as the first card (#band::after in index.html). Only where the finger comes down counts:
-   from here it never removes a food, and from a card it never changes the day. In the box for the water, a mouse selects what's typed, and so does a finger while you're typing.
+// The empty space under the last card, down to the menu. Not on + Log, on a message or in a sheet over the day
+function underCards(x, y) {
+  const under = document.elementFromPoint(x, y), view = $("view"), last = [...document.querySelectorAll("#diary > .cat")].at(-1);
+  return S.tab === "diary" && !!last && !!under && (under.contains(view) || view.contains(under)) && y > last.getBoundingClientRect().bottom;
+}
+/* The whole purple top of the Diary, the line with "Expand all" as far as the first card (#band::after in index.html), and the empty space under the last one. Only where the finger comes
+   down counts: from here it never removes a food, and from a card it never changes the day. In the box for the water, a mouse selects what's typed, and so does a finger while you're typing.
    It asks what's really under the finger, because Chrome gives a finger just above a card to its "Breakfast +" */
-const sweepsDay = ({ target, pointerType, clientX: x, clientY: y }) => S.tab === "diary" && !!document.elementFromPoint(x, y)?.closest("#band, .all") && !(target.matches("input") && (pointerType === "mouse" || target === document.activeElement));
+const sweepsDay = ({ target, pointerType, clientX: x, clientY: y }) => S.tab === "diary" && (!!document.elementFromPoint(x, y)?.closest("#band, .all") || underCards(x, y)) && !(target.matches("input") && (pointerType === "mouse" || target === document.activeElement));
 // 48 px or more and quick, or about 110 when it's slow, opens the day beside it. A finger that's on its way back, or went up or down after all, doesn't
 function swipeDay(e) {
+  const end = underCards(e.clientX, e.clientY);
   let from = 0, skip = 10, down = 0;
   sideways(e, "both", {
     level: 1.5,
-    start(waited) { from = xOf($("d-strip")); skip = Math.max(skip, waited); lookBeside(); },
+    start(waited) {
+      finishOther(end);
+      from = xOf($(end ? "view" : "d-strip")); skip = Math.max(skip, waited); lookBeside(end);
+    },
     // without the px that told it from a tap, so it doesn't jump
-    move(by, y) { down = y; turn = { x: clamp(from + by - clamp(by, skip), Math.max(Math.abs(from), wide())) }; turning(); },
+    move(by, y) { down = y; turn = { end, x: clamp(from + by - clamp(by, skip), Math.max(Math.abs(from), wide())) }; turning(); },
     end(by, speed) {
       const side = Math.sign(by), far = Math.abs(by), quick = speed * side;
       const go = far >= 48 && far >= Math.abs(down) * 1.5 && (quick > 0.3 || (quick > -0.1 && turn.x * side > Math.min(100, wide() * 0.3)));
       if (go && document.activeElement?.id === "w-by") document.activeElement.blur(); // the keyboard goes away, as it does for an arrow
-      turnDay(go ? -side : 0);
+      turnDay(go ? -side : 0, end);
     },
   });
 }
@@ -2507,7 +2584,7 @@ function aboveKeyboard() {
   if (typing) { style.setProperty("--shown", `${seen.height}px`); style.setProperty("--from", `${seen.offsetTop}px`); }
 }
 
-for (const moved of ["scroll", "resize"]) addEventListener(moved, small, { passive: true });
+for (const moved of ["scroll", "resize"]) addEventListener(moved, () => small(), { passive: true });
 // + Log makes room: it floats over the calories, so it goes away while you scroll down to read. It's back when you scroll up a little,
 // and at the end of the day, where there's nothing under it
 let scrolledFrom = 0, pageEnd = 0;
@@ -2565,7 +2642,7 @@ async function begin(before) {
   S.store.watchOne("tried", (tried) => { S.tried = withMine("tried", tried.list || []); draw(); }, lost);
   S.store.watchOne("targets", (targets) => { S.targets = ownTargets(targets); draw(); }, lost);
   // only the first confirmed answer counts, so another device can't move you to a different folder
-  S.store.watchOne("view", (view, sure) => { S.swipe = view.swipe || "left"; if (S.fibre !== (view.fibre ?? null)) { S.fibre = view.fibre ?? null; draw(); } if (!placed) { S.folder = view.folder || ""; placed = sure; draw(); } }, lost);
+  S.store.watchOne("view", (view, sure) => { S.swipe = view.swipe || "left"; if (S.fibre !== (view.fibre ?? null) || S.lb !== !!view.lb) { S.fibre = view.fibre ?? null; S.lb = !!view.lb; draw(); } if (!placed) { S.folder = view.folder || ""; placed = sure; draw(); } }, lost);
   showDay(S.date);
   if (before?.draft) { flow = { from: "meal", slot: slotNow(), draft: before.draft }; openMeal(); }
   else if (before?.form && (before.form.name || before.form.kcal)) { flow = { from: "foods" }; openForm(before.form); }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>My food log</title>
-<meta name="claude:search" content="A private food diary and calorie counter for one person. Add food by scanning a barcode, photographing a label, pasting a table, searching or typing it in, group foods into named meals and folders, and see the day's calories, macros and water against targets. A deep aubergine header with a large number sits over a white diary ruled like a nutrition label, with orange buttons. Also known as a macro tracker, calorie tracker or MyFitnessPal alternative.">
+<meta name="claude:search" content="A private food diary and calorie counter for one person. Add food by scanning a barcode, photographing a label, pasting a table, searching or typing it in, group foods into named meals and folders, see the day's calories, macros and water against targets, and keep your weight beside them. A deep aubergine header with a large number sits over a white diary ruled like a nutrition label, with orange buttons. Also known as a macro tracker, calorie tracker or MyFitnessPal alternative.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <!-- The only addresses the app may talk to, so nothing can send your diary or an AI key anywhere else. Add a new service here as well. -->
@@ -24,11 +24,12 @@
   --hair:light-dark(#dccfde,#413345);--field:light-dark(#f5eef6,#271b2b);
   --band:light-dark(#451a4c,#351139);--band-mute:#dcc6df;--acc:light-dark(#ff8a2a,#ff9a47);--on-acc:#2b1005;--ring:light-dark(#c25400,#ff9a47);--edge:light-dark(#867390,#8b7592);--bad:light-dark(#a3230f,#ff9c86);--bad-soft:light-dark(#f2cdc5,#5a2b27);--pick:light-dark(#451a4c,#dcc6df);--here:light-dark(#eadcec,#43304a);--today:light-dark(#842796,#db98e8); /* --today is only for the word Today in the calendar, so it isn't taken for a month's name */
   /* Sizes: seven for text, one corner and one height, so every screen looks like the same app. --big is for the one number a screen is about */
-  --tiny:13px;--small:14px;--text:16px;--strong:18px;--title:22px;--page:32px;--big:clamp(44px,13.5vw,60px);--r:12px;--tall:48px}
+  --tiny:13px;--small:14px;--text:16px;--strong:18px;--title:22px;--page:32px;--big:clamp(44px,13.5vw,60px);--r:12px;--tall:48px;
+  --under:calc(172px + env(safe-area-inset-bottom,0px))} /* the empty space under a page: for the menu, + Log, and a finger that goes to another day */
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 @supports not (color:light-dark(red,red)){:root{--bg:#fff;--desk:#efe7f1;--card:#fff;--on-card:#f5eef6;--ink:#1d1020;--mute:#66576a;--hair:#dccfde;--field:#f5eef6;--edge:#867390;--band:#451a4c;--acc:#ff8a2a;--ring:#c25400;--bad:#a3230f;--bad-soft:#f2cdc5;--pick:#451a4c;--here:#eadcec;--today:#842796}#band,#toast{--ring:#ff8a2a}} /* older phones: light theme only */
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(172px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.4 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:var(--under);-webkit-tap-highlight-color:transparent}
 html{overflow-x:clip;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:52px} /* an iPhone on its side makes some text bigger otherwise. The padding keeps clear of the small line.
    overflow-x here as well as in body: a day that slides in from the side would make the page wider on a phone, and the menu would go out of sight */
 h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
@@ -58,28 +59,31 @@ label.pri:has(:focus-visible),label.sec:has(:focus-visible),.seg label:has(:focu
 /* Pressing shows straight away */
 button,label.pri,label.sec,.seg label{transition:transform .12s,opacity .12s}
 button:not(.row):active,label.pri:active,label.sec:active,.seg label:active{transform:scale(.96);opacity:.7}
-.row:active{background:var(--field);box-shadow:-8px 0 var(--field),8px 0 var(--field)}
+.row:active{background:var(--field);box-shadow:-8px 0 var(--field),8px 0 var(--field)}li.row:active{background:none;box-shadow:none} /* only to read, so it doesn't look pressed */
 
 /* Header: the day and its running total */
-#band{background:var(--band);color:#fff;padding-block:calc(4px + env(safe-area-inset-top,0px)) 12px;--ring:var(--acc)}
+:is(#band,.band){background:var(--band);color:#fff;padding-block:calc(4px + env(safe-area-inset-top,0px)) 12px;--ring:var(--acc)}
 #band h1{font-size:var(--page);font-weight:800;line-height:1.05;padding-top:14px}
 /* Foods and Tried: the title over a short line, and the button halfway beside both. Without room for the two, as with very large text, the button goes under them */
 .titled{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-block:5px 3px}#band .titled h1{padding-top:0}
 .titled>div{flex:1 1 9em}.titled p{margin-top:4px}
 .titled button{flex:none;max-width:100%;min-height:var(--tall);padding:0 16px;border-radius:var(--r);background:#fff;color:var(--band);font-weight:700}
 .date{position:relative;z-index:2;display:flex;align-items:center;margin-inline:-10px}
-/* In the Diary a sideways finger anywhere in the purple changes the day, and in the line with "Expand all" too. ::after is that line, from edge to edge and exactly as far as the first card.
+/* In the Diary a sideways finger anywhere in the purple changes the day, in the line with "Expand all" too, and in the empty space under the last card. ::after is that line, from edge to edge and exactly as far as the first card.
    It can't be seen, and "Expand all" lies on top of it */
 body:has(#diary) #band{position:relative;-webkit-user-select:none;user-select:none}#band input{-webkit-user-select:text;user-select:text}
-body:has(#diary) #band,.all,.cat:first-child .put,.all+.cat .put{touch-action:pan-y pinch-zoom} /* .put: Chrome may take a finger just above the first card for its "Breakfast +", and would stop the swipe */
+:is(html,body):has(#diary),body:has(#diary) #band,.all,.cat:first-child .put,.all+.cat .put{touch-action:pan-y pinch-zoom} /* .put: Chrome may take a finger just above the first card for its "Breakfast +", and would stop the swipe */
 body:has(#diary) #band::after{content:"";position:absolute;inset:100% 0 auto;height:8px}body:has(#d-all) #band::after{height:32px}
 .led :is(#band button,.macros div,.all):active{transform:none;opacity:1} /* it's a swipe, so nothing looks pressed */
 /* The whole page slides, under a finger or after a tap on an arrow, with the days on either side of it (.side) only there meanwhile. See turning() in app.js.
-   The date goes behind the arrows. While they move, the cards let a finger through between them, to the line with "Expand all" */
+   The date goes behind the arrows. While they move, the cards let a finger through between them, to the line with "Expand all".
+   From the empty space under the last card (.paged), each day beside it is a page of its own, already at its end: .pic is that page and .slim its small line */
 #d-page{position:relative}.side{position:absolute;top:0;width:100%;pointer-events:none}.side.list{top:100%;color:var(--ink)}
-.sliding :is(#d-strip,#d-page,#diary,.side.list){will-change:transform}.sliding #diary{pointer-events:none}.sliding #diary>*{pointer-events:auto}
+.sliding:not(.paged) :is(#d-strip,#d-page,#diary,.side.list),.paged :is(#band,#view,#mini),.whole{will-change:transform}.sliding #diary{pointer-events:none}.sliding #diary>*{pointer-events:auto}
 .where{flex:1;overflow-x:clip}.sliding .where{--fade:linear-gradient(90deg,transparent,#000 16px calc(100% - 16px),transparent);-webkit-mask:var(--fade);mask:var(--fade)}
-#d-strip{position:relative;display:flex;justify-content:center}.beside{bottom:0}
+.where>div{position:relative;display:flex;justify-content:center}.beside{bottom:0}
+.paged :is(#band,#mini){box-shadow:1px 0 var(--band),-1px 0 var(--band)} /* no light line between two purples that slide side by side */
+.side.whole{position:fixed;z-index:-1;height:100%;overflow:hidden;background:var(--desk)}.pic{padding-bottom:var(--under)}.sliding{-webkit-user-select:none;user-select:none}
 .date>button{flex:none;width:48px;display:grid;place-items:center}
 .pick,.beside{display:flex;flex-wrap:wrap;align-items:baseline;align-content:center;justify-content:center;gap:0 8px;min-height:44px;padding-inline:4px;line-height:1.2}
 :is(.pick,.beside) b{font-size:var(--strong)}
@@ -93,7 +97,7 @@ body:has(#diary) #band::after{content:"";position:absolute;inset:100% 0 auto;hei
 .big span{color:var(--band-mute)}
 .big p{text-align:end;font-size:var(--strong);font-weight:600;line-height:1.15}
 .big p small{display:block;color:var(--band-mute)}
-#band .sec{border-color:#fff}
+:is(#band,.band) .sec{border-color:#fff}
 .bar{display:block;height:10px;border-radius:5px;background:rgb(255 255 255/.2);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
 .macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:12px}
@@ -107,16 +111,21 @@ body:has(#diary) #band::after{content:"";position:absolute;inset:100% 0 auto;hei
 @media(min-width:720px){.now{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px}.now .macros{padding-top:2px}}
 /* The small line that stays while you scroll: the day and its calories come when the big number has gone, and the macros when the big ones have,
    so nothing is ever there twice, and a total always is. See small() in app.js. It isn't a control that shrinks when pressed */
-#mini{position:fixed;inset:0 0 auto;z-index:4;width:100%;padding-top:env(safe-area-inset-top,0px);background:var(--band);color:#fff;text-align:start;white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s;--ring:var(--acc)}
-#mini.on{opacity:1;visibility:visible}#mini:active{transform:none}#mini.on:active{opacity:1}
-#mini .wrap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
-#mini b{font-size:var(--strong);font-weight:700;margin-inline-start:6px;font-variant-numeric:tabular-nums}#mini small{color:var(--band-mute)}
-#mini .pcf{color:#fff;opacity:0;transition:opacity .15s}#mini.full .pcf{opacity:1}
-@media(max-width:350px){#mini :is(.cal,.wd){display:none}} /* the longest date, "Wed 30 Sept", has no room there */
+#mini{position:fixed}.slim{position:absolute}:is(.slim,.sliding #mini),:is(.slim,.sliding #mini) .pcf{transition:none}
+:is(#mini,.slim){inset:0 0 auto;z-index:4;width:100%;padding-top:env(safe-area-inset-top,0px);background:var(--band);color:#fff;text-align:start;white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s;--ring:var(--acc)}
+:is(#mini,.slim).on{opacity:1;visibility:visible}#mini:active{transform:none}#mini.on:active{opacity:1}
+:is(#mini,.slim) .wrap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+:is(#mini,.slim) b{font-size:var(--strong);font-weight:700;margin-inline-start:6px;font-variant-numeric:tabular-nums}:is(#mini,.slim) small{color:var(--band-mute)}
+:is(#mini,.slim) .pcf{color:#fff;opacity:0;transition:opacity .15s}:is(#mini,.slim).full .pcf{opacity:1}
+@media(max-width:350px){:is(#mini,.slim) :is(.cal,.wd){display:none}} /* the longest date, "Wed 30 Sept", has no room there */
+/* Your weight on the left, then the water right beside the buttons that change it: with the weight in between, − and + looked as if they changed your weight.
+   Only what you see takes the tap, never the empty space between them. Something in here is found by its class, never by its id: the days that slide in beside this one have none */
 .water{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:8px;font-size:var(--small);border-top:1px solid rgb(255 255 255/.24)}
-.water>button{flex:1;display:flex;align-items:center;gap:10px;text-align:start}
-.water span{flex:1}.water b{font-size:var(--text);font-weight:600}.water small{color:var(--band-mute);font-size:var(--tiny)}.water .i{width:18px;height:18px}
+.water>button{display:flex;align-items:center;gap:10px;text-align:start}.water .kg{flex:none;margin-inline-end:auto}
+.water small i{font-style:normal}.water b{font-size:var(--text);font-weight:600}.water small{color:var(--band-mute);font-size:var(--tiny)}.water .i{width:18px;height:18px}
 .water .bar{height:4px;margin-top:4px}
+@media(max-width:479px){.water small i{display:none}.water .goal{display:block}.water>button{gap:6px}} /* a phone: no room for the word "water", which the drop says already, and a target goes under its number */
+@media(max-width:350px){.water>button>svg{display:none}.water>button{min-width:44px}.water .kg+button{justify-content:flex-end}} /* without the drop, "0 ml" would be too small to tap */
 .pour{display:flex;align-items:center;border:1px solid rgb(255 255 255/.45);border-radius:var(--r)}
 .pour button{position:relative;width:38px;min-height:36px;display:grid;place-items:center}
 .pour button::after{content:"";position:absolute;inset:-5px 0 -5px -6px}.pour button:last-child::after{inset:-5px -6px -5px 0} /* looks small, but takes a tap 44 px wide */
@@ -241,7 +250,7 @@ dialog.cal{left:var(--left);right:var(--right);width:min(560px,calc(100% - 32px 
 .days .late span{color:var(--mute)}.days .on span{background:var(--pick);color:var(--bg);font-weight:600}
 .days .sel span{box-shadow:0 0 0 2px var(--bg),0 0 0 4.5px var(--pick)}
 /* The foods behind the day's protein, carbs or fat. Always the same height, so the switch stays under your finger, and it stays on top while the list moves */
-dialog.mac{height:calc(100% - 96px)}.mac .sh{border:0;padding-bottom:0}.mac .sb{flex:1;padding-top:0}.mac .stay{position:sticky;top:0;z-index:1;background:var(--bg);padding-top:2px}.mac .stay .seg{margin-top:0}.mac li.row:active{background:none;box-shadow:none}
+dialog.mac{height:calc(100% - 96px)}.mac .sh{border:0;padding-bottom:0}.mac .sb{flex:1;padding-top:0}.mac .stay{position:sticky;top:0;z-index:1;background:var(--bg);padding-top:2px}.mac .stay .seg{margin-top:0}
 @media(min-width:700px){dialog.mac{height:min(720px,94vh)}}
 /* .page: logging to a day is still the Diary, so it keeps the purple top and the menu, which moves in here meanwhile (sheet() in app.js) */
 dialog.page{width:100%;height:100%;margin:0;border-radius:0}
@@ -256,7 +265,7 @@ dialog #tabs{position:static;flex:none}
 @media(max-height:480px) and (min-width:560px){
   dialog{height:100%;border-radius:0}.sh{padding-block:2px}.page .sh{padding-bottom:6px}.sf{padding-block:6px max(6px,env(safe-area-inset-bottom,0px))}.sf .pri,.sf .sec{min-height:44px}
   #tabs .wrap{padding-block:2px}#tabs button:not(.pri){align-content:center}#tabs button:not(.pri) svg{display:none}#t-add{--up:58px;min-height:44px}
-  body{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px))}}
+  :root{--under:calc(116px + env(safe-area-inset-bottom,0px))}}
 
 /* Finding a food */
 .find{display:flex;align-items:center;gap:8px;background:var(--field);border:1px solid var(--edge);border-radius:var(--r);padding-inline:12px}

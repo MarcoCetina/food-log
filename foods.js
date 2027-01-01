@@ -427,15 +427,30 @@ const isWater = (e) => e.food === WATER.id || (fold(e.name).trim() === "water" &
 const waterIn = (entries) => entries.filter(isWater).reduce((ml, e) => ml + e.amount * (unitSize(e, e.unit) || 0), 0);
 
 // What one food you had comes to, exactly
-const exactly = (e) => { const n = servings(e); return Object.fromEntries(NUTRIENTS.map((k) => [k, ((k === "carbs" ? carbsOf(e) : e[k]) || 0) * n])); };
+const exactly = (e, wanted = NUTRIENTS) => { const n = servings(e); return Object.fromEntries(wanted.map((k) => [k, ((k === "carbs" ? carbsOf(e) : e[k]) || 0) * n])); };
 /* Several foods together. Each food is rounded once, to the one decimal the screen shows, and everything above it adds up those numbers. So what you see
    always adds up: foods to a meal, meals to a category, categories to the day. Rounding every total by itself never does. A whole day stays within about 1 calorie of exact.
-   Only the sum is rounded: what's saved, and the amounts, keep everything */
-function total(entries) {
-  const sum = Object.fromEntries(NUTRIENTS.map((k) => [k, 0]));
-  for (const e of entries) { const one = exactly(e); for (const k of NUTRIENTS) sum[k] = round(sum[k] + round(one[k], 1), 1); }
+   Only the sum is rounded: what's saved, and the amounts, keep everything. wanted: only some of them, which is quicker for years of food */
+function total(entries, wanted = NUTRIENTS) {
+  const sum = Object.fromEntries(wanted.map((k) => [k, 0]));
+  for (const e of entries) { const one = exactly(e, wanted); for (const k of wanted) sum[k] = round(sum[k] + round(one[k], 1), 1); }
   return sum;
 }
+
+/* Your weight, week by week, the newest first. One weight says little, because water alone moves it by about a kilo from one day to the next, so this is the average of a week.
+   Beside it is what you ate: the average calories of that week's whole days, so not today, and no day without food. A week starts on Monday, like in the calendar, and one without
+   a weight is left out. most: how many weeks to give back, because adding up years of food takes a phone a while */
+const mondayOf = (date) => { const d = new Date(`${date}T00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+function weeksOf(days, today, most = Infinity) {
+  const weeks = new Map(), average = (list) => list.reduce((sum, n) => sum + n, 0) / list.length;
+  for (const d of days) { const from = mondayOf(d.date); if (weeks.has(from)) weeks.get(from).push(d); else weeks.set(from, [d]); }
+  return [...weeks].filter(([, list]) => list.some((d) => d.weight)).sort(([a], [b]) => b.localeCompare(a)).slice(0, most).map(([from, list]) => {
+    const eaten = list.filter((d) => d.date < today).map((d) => total(d.entries || [], ["kcal"]).kcal).filter((kcal) => kcal > 0);
+    return { from, weight: average(list.map((d) => d.weight).filter(Boolean)), kcal: eaten.length ? average(eaten) : null };
+  });
+}
+// A weight is kept in kg, exactly, also when it was typed in lb. So it always comes back as the number you typed, and going from kg to lb and back changes nothing
+const KG_PER_LB = 0.45359237;
 
 // How a number is written: 1234.44 -> "1,234.4", 41 -> "41". One decimal everywhere, the same as total()
 const show = (n) => (n == null ? "–" : (round(n, 1) + 0).toLocaleString("en-NZ", { maximumFractionDigits: 1 })); // + 0, or a tiny bit less than nothing says "-0"

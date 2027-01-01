@@ -16,11 +16,11 @@
   const freeze = (o) => { if (o && typeof o === "object") { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
   const snap = (path) => ({ id: path.split("/").pop(), exists: docs.has(path), data: () => (docs.has(path) ? freeze(structuredClone(docs.get(path))) : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
   const tell = () => subs.forEach((s) => s());
-  const listen = (read, next) => { let last; const s = () => { const now = read(); const key = JSON.stringify(now.docs ? now.docs.map((d) => [d.id, d.data()]) : now.data() ?? null); if (key !== last) { last = key; next(now); } }; subs.add(s); setTimeout(s, 60); return () => subs.delete(s); };
+  const listen = (read, next) => { let last; const s = () => { const now = read(); const key = JSON.stringify(now.docs ? now.docs.map((d) => [d.id, d.data()]) : now.data() ?? null); if (key !== last) { last = key; next(now); } }; subs.add(s); setTimeout(s, window.__slowReads || 60); return () => subs.delete(s); };
   window.__writes = [];
   const doc = (path) => (check(path, true), {
     id: path.split("/").pop(), path,
-    async get() { await wait(40); return snap(path); },
+    async get() { await wait(window.__slowReads || 40); return snap(path); },
     async set(data) { plain(data, path); if (JSON.stringify(data).length > 256 * 1024) throw { code: "invalid_argument" }; if (window.__failWrites) { await wait(30); throw { code: "unavailable" }; } window.__writes.push(path); docs.set(path, structuredClone(data)); keep(); tell(); await wait(80); },
     async delete() { docs.delete(path); keep(); tell(); await wait(60); },
     onSnapshot: (next) => listen(() => snap(path), next),
